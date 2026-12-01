@@ -1,10 +1,13 @@
 #include <windows.h>
 #include <algorithm>
+#include <chrono>
+#include <cstdint>
 #include <string>
 #include <vector>
 #include "GameWindow.h"
 #include "CrashLog.h"
 #include "Capture.h"
+#include "PerformanceOverlay.h"
 
 namespace {
 constexpr int ID_REFRESH = 1001;
@@ -12,6 +15,7 @@ constexpr int ID_WINDOWS = 1002;
 constexpr int ID_START = 1003;
 constexpr int ID_STOP = 1004;
 constexpr int ID_STATUS = 1005;
+constexpr int ID_OVERLAY_HOTKEY = 1006;
 constexpr UINT_PTR TIMER_CAPTURE = 1;
 
 HWND g_list{}, g_status{}, g_start{}, g_stop{}, g_main{};
@@ -19,6 +23,11 @@ std::vector<GameWindow> g_windows;
 CaptureSession g_capture;
 CaptureFrame g_frame;
 bool g_running = false;
+PerformanceOverlay g_overlay;
+std::uint64_t g_lastFrameSequence = 0;
+std::uint64_t g_framesInWindow = 0;
+std::chrono::steady_clock::time_point g_fpsWindowStart{};
+float g_captureFps = 0.0f;
 
 void SetStatus(const std::wstring& text) {
     SetWindowTextW(g_status, text.c_str());
@@ -44,6 +53,11 @@ void StopCapture() {
     g_capture.Stop();
     g_running = false;
     g_frame = {};
+    g_overlay.SetTarget(nullptr);
+    g_lastFrameSequence = 0;
+    g_framesInWindow = 0;
+    g_captureFps = 0.0f;
+    g_overlay.Update(0.0f, 0.0f, false);
     EnableWindow(g_start, TRUE);
     EnableWindow(g_stop, FALSE);
     InvalidateRect(g_main, nullptr, FALSE);
@@ -63,6 +77,11 @@ void StartCapture() {
     }
 
     g_running = true;
+    g_overlay.SetTarget(target);
+    g_lastFrameSequence = 0;
+    g_framesInWindow = 0;
+    g_captureFps = 0.0f;
+    g_fpsWindowStart = std::chrono::steady_clock::now();
     EnableWindow(g_start, FALSE);
     EnableWindow(g_stop, TRUE);
     SetStatus(L"Starting desktop capture. Keep the game visible and unobstructed.");
@@ -155,6 +174,10 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT message, WPARAM wParam, LPARAM lPara
         g_status = make(L"STATIC", L"Starting...", SS_LEFT, 24, 664, 1036, 32, ID_STATUS);
         EnableWindow(g_stop, FALSE);
         RefreshWindows();
+        if (!g_overlay.Initialize())
+            SetStatus(L"Overlay initialization failed. Capture can still be used.");
+        if (!RegisterHotKey(hwnd, ID_OVERLAY_HOTKEY, MOD_NOREPEAT, VK_F2))
+            SetStatus(L"F2 hotkey could not be registered. Another application may be using it.");
         return 0;
     }
     case WM_COMMAND:
@@ -174,15 +197,36 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT message, WPARAM wParam, LPARAM lPara
     case WM_TIMER:
         if (wParam == TIMER_CAPTURE && g_running) {
             CaptureFrame next;
-            if (g_capture.GetLatestFrame(next)) {
+            if (g_capture.GetLatestFrame(next) && next.sequence != g_lastFrameSequence) {
+                if (g_lastFrameSequence != 0 && next.sequence > g_lastFrameSequence)
+                    g_framesInWindow += next.sequence - g_lastFrameSequence;
+                else
+                    ++g_framesInWindow;
+                g_lastFrameSequence = next.sequence;
                 g_frame = std::move(next);
                 InvalidateRect(hwnd, nullptr, FALSE);
             }
+            const auto now = std::chrono::steady_clock::now();
+            const auto elapsed = std::chrono::duration<float>(now - g_fpsWindowStart).count();
+            if (elapsed >= 1.0f) {
+                g_captureFps = static_cast<float>(g_framesInWindow) / elapsed;
+                g_framesInWindow = 0;
+                g_fpsWindowStart = now;
+            }
+            // Generated FPS intentionally remains unavailable until a real inference
+            // backend is connected. Never count copied or repeated capture frames as AI output.
+            g_overlay.Update(g_captureFps, 0.0f, false);
             const std::wstring error = g_capture.GetError();
             if (!error.empty()) {
                 StopCapture();
                 SetStatus(error);
             }
+            return 0;
+        }
+        break;
+    case WM_HOTKEY:
+        if (wParam == ID_OVERLAY_HOTKEY) {
+            g_overlay.Toggle();
             return 0;
         }
         break;
@@ -219,7 +263,9 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT message, WPARAM wParam, LPARAM lPara
         return 0;
     }
     case WM_DESTROY:
+        UnregisterHotKey(hwnd, ID_OVERLAY_HOTKEY);
         StopCapture();
+        g_overlay.Shutdown();
         PostQuitMessage(0);
         return 0;
     }

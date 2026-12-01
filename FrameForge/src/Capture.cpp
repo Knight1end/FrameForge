@@ -43,6 +43,7 @@ bool CaptureSession::Start(HWND targetWindow) {
     {
         std::lock_guard lock(frameMutex_);
         latestFrame_ = {};
+        nextSequence_ = 0;
     }
     {
         std::lock_guard lock(errorMutex_);
@@ -245,6 +246,7 @@ void CaptureSession::Run(HWND targetWindow) {
                 context->Unmap(staging, 0);
                 {
                     std::lock_guard lock(frameMutex_);
+                    frame.sequence = ++nextSequence_;
                     latestFrame_ = std::move(frame);
                 }
             }

@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.24)
-project(FrameForge VERSION 0.2.0 LANGUAGES CXX)
+project(FrameForge VERSION 0.3.0 LANGUAGES CXX)
 
 if(NOT WIN32)
     message(FATAL_ERROR "FrameForge currently targets Windows 10/11 only.")
@@ -12,6 +12,8 @@ add_executable(FrameForge WIN32
     src/GameWindow.cpp
     src/Capture.h
     src/Capture.cpp
+    src/PerformanceOverlay.h
+    src/PerformanceOverlay.cpp
 )
 
 target_compile_features(FrameForge PRIVATE cxx_std_20)
