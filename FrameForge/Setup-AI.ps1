@@ -70,6 +70,8 @@ if (-not (Test-Path $ortHeader) -or -not (Test-Path $ortLib) -or -not (Test-Path
         New-Item -ItemType Directory -Force -Path (Split-Path $destination) | Out-Null
         Copy-Item $_.FullName $destination -Force
     }
+    # Also flatten public headers to the include root for CMake and the source includes.
+    Get-ChildItem $headerRoot -Filter "*.h" -File -Recurse | Copy-Item -Destination $includeDir -Force
     $cudaFactoryHeader = Get-ChildItem $headerRoot -Filter "cuda_provider_factory.h" -File -Recurse | Select-Object -First 1
     if ($cudaFactoryHeader -and -not (Test-Path (Join-Path $includeDir "cuda_provider_factory.h"))) {
         Copy-Item $cudaFactoryHeader.FullName (Join-Path $includeDir "cuda_provider_factory.h") -Force
@@ -92,7 +94,8 @@ if (-not (Test-Path $ortHeader) -or -not (Test-Path $ortLib) -or -not (Test-Path
     Remove-Item $stage -Recurse -Force
 }
 if (-not (Test-Path $ortHeader) -or -not (Test-Path $ortLib) -or -not (Test-Path $cudaProvider)) {
-    throw "ONNX Runtime CUDA SDK is incomplete."
+    $libFiles = (Get-ChildItem (Join-Path $ortDir "lib") -File -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Name) -join ", "
+    throw "ONNX Runtime CUDA SDK incomplete. header=$([bool](Test-Path $ortHeader)); importLib=$([bool](Test-Path $ortLib)); cudaProvider=$([bool](Test-Path $cudaProvider)); staged lib files: $libFiles"
 }
 $env:ORT_ROOT = $ortDir
 [Environment]::SetEnvironmentVariable("ORT_ROOT", $ortDir, "User")
