@@ -10,6 +10,7 @@
 struct CaptureFrame {
     int width = 0;
     int height = 0;
+    std::uint64_t sequence = 0;
     std::vector<std::uint8_t> bgra;
 };
 
@@ -33,5 +34,6 @@ private:
     std::mutex frameMutex_;
     std::mutex errorMutex_;
     CaptureFrame latestFrame_;
+    std::uint64_t nextSequence_ = 0;
     std::wstring error_;
 };
