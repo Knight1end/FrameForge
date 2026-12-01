@@ -59,6 +59,10 @@ void CaptureSession::Stop() {
     running_ = false;
     if (worker_.joinable())
         worker_.join();
+    {
+        std::lock_guard lock(frameMutex_);
+        SafeRelease(latestGpuFrame_);
+    }
 }
 
 bool CaptureSession::GetLatestFrame(CaptureFrame& frame) {
@@ -66,6 +70,16 @@ bool CaptureSession::GetLatestFrame(CaptureFrame& frame) {
     if (latestFrame_.bgra.empty())
         return false;
     frame = latestFrame_;
+    return true;
+}
+
+bool CaptureSession::GetLatestGpuTexture(ID3D11Texture2D** texture) {
+    if (!texture) return false;
+    *texture = nullptr;
+    std::lock_guard lock(frameMutex_);
+    if (!latestGpuFrame_) return false;
+    latestGpuFrame_->AddRef();
+    *texture = latestGpuFrame_;
     return true;
 }
 
@@ -184,10 +198,10 @@ void CaptureSession::Run(HWND targetWindow) {
         }
 
         context->CopyResource(staging, desktopTexture);
-        SafeRelease(desktopTexture);
 
         RECT windowRect{};
         if (!GetWindowRect(targetWindow, &windowRect)) {
+            SafeRelease(desktopTexture);
             duplication->ReleaseFrame();
             fail(L"Could not read the selected game window bounds.");
             break;
@@ -206,6 +220,38 @@ void CaptureSession::Run(HWND targetWindow) {
                                       static_cast<LONG>(desc.Height));
 
         if (right > left && bottom > top) {
+            // Keep a GPU-resident crop for the inference backend. A fresh texture is
+            // published per acquired frame so a consumer holding the previous texture
+            // can never race with the capture thread overwriting it.
+            ID3D11Texture2D* gpuCrop = nullptr;
+            if (desc.Format == DXGI_FORMAT_B8G8R8A8_UNORM) {
+                D3D11_TEXTURE2D_DESC gpuDesc{};
+                gpuDesc.Width = static_cast<UINT>(right - left);
+                gpuDesc.Height = static_cast<UINT>(bottom - top);
+                gpuDesc.MipLevels = 1;
+                gpuDesc.ArraySize = 1;
+                gpuDesc.Format = DXGI_FORMAT_B8G8R8A8_UNORM;
+                gpuDesc.SampleDesc.Count = 1;
+                gpuDesc.Usage = D3D11_USAGE_DEFAULT;
+                gpuDesc.BindFlags = D3D11_BIND_SHADER_RESOURCE;
+                if (SUCCEEDED(device->CreateTexture2D(&gpuDesc, nullptr, &gpuCrop))) {
+                    D3D11_BOX cropBox{
+                        static_cast<UINT>(left), static_cast<UINT>(top), 0,
+                        static_cast<UINT>(right), static_cast<UINT>(bottom), 1
+                    };
+                    context->CopySubresourceRegion(gpuCrop, 0, 0, 0, 0,
+                        desktopTexture, 0, &cropBox);
+                    std::lock_guard lock(frameMutex_);
+                    SafeRelease(latestGpuFrame_);
+                    latestGpuFrame_ = gpuCrop;
+                    latestGpuFrame_->AddRef();
+                }
+            } else {
+                std::lock_guard lock(frameMutex_);
+                SafeRelease(latestGpuFrame_);
+            }
+            SafeRelease(gpuCrop);
+
             D3D11_MAPPED_SUBRESOURCE mapped{};
             if (SUCCEEDED(context->Map(staging, 0, D3D11_MAP_READ, 0, &mapped))) {
                 CaptureFrame frame;
@@ -252,6 +298,7 @@ void CaptureSession::Run(HWND targetWindow) {
             }
         }
 
+        SafeRelease(desktopTexture);
         duplication->ReleaseFrame();
     }
 
