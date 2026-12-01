@@ -197,30 +197,6 @@ void CaptureSession::Run(HWND targetWindow) {
             break;
         }
 
-        bool recreateStaging = (staging == nullptr);
-        if (staging) {
-            D3D11_TEXTURE2D_DESC stagingDesc{};
-            staging->GetDesc(&stagingDesc);
-            recreateStaging = stagingDesc.Width != desc.Width ||
-                stagingDesc.Height != desc.Height || stagingDesc.Format != desc.Format;
-        }
-        if (recreateStaging) {
-            SafeRelease(staging);
-            D3D11_TEXTURE2D_DESC stagingDesc = desc;
-            stagingDesc.Usage = D3D11_USAGE_STAGING;
-            stagingDesc.BindFlags = 0;
-            stagingDesc.MiscFlags = 0;
-            stagingDesc.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
-            if (FAILED(device->CreateTexture2D(&stagingDesc, nullptr, &staging))) {
-                SafeRelease(desktopTexture);
-                duplication->ReleaseFrame();
-                fail(L"Could not create the CPU-readable capture surface.");
-                break;
-            }
-        }
-
-        context->CopyResource(staging, desktopTexture);
-
         // Capture the client area rather than the outer window rectangle:
         // this excludes the title bar and non-client borders from the game image.
         RECT clientRect{};
@@ -253,6 +229,41 @@ void CaptureSession::Run(HWND targetWindow) {
                                       static_cast<LONG>(desc.Height));
 
         if (right > left && bottom > top) {
+            const UINT cropWidth = static_cast<UINT>(right - left);
+            const UINT cropHeight = static_cast<UINT>(bottom - top);
+            const D3D11_BOX cropBox{
+                static_cast<UINT>(left), static_cast<UINT>(top), 0,
+                static_cast<UINT>(right), static_cast<UINT>(bottom), 1
+            };
+
+            // Read back only the selected game client crop, not the entire monitor.
+            // This reduces PCIe/readback traffic substantially for small game windows.
+            bool recreateStaging = (staging == nullptr);
+            if (staging) {
+                D3D11_TEXTURE2D_DESC stagingDesc{};
+                staging->GetDesc(&stagingDesc);
+                recreateStaging = stagingDesc.Width != cropWidth ||
+                    stagingDesc.Height != cropHeight || stagingDesc.Format != desc.Format;
+            }
+            if (recreateStaging) {
+                SafeRelease(staging);
+                D3D11_TEXTURE2D_DESC stagingDesc = desc;
+                stagingDesc.Width = cropWidth;
+                stagingDesc.Height = cropHeight;
+                stagingDesc.Usage = D3D11_USAGE_STAGING;
+                stagingDesc.BindFlags = 0;
+                stagingDesc.MiscFlags = 0;
+                stagingDesc.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
+                if (FAILED(device->CreateTexture2D(&stagingDesc, nullptr, &staging))) {
+                    SafeRelease(desktopTexture);
+                    duplication->ReleaseFrame();
+                    fail(L"Could not create the cropped CPU-readable capture surface.");
+                    break;
+                }
+            }
+            context->CopySubresourceRegion(staging, 0, 0, 0, 0,
+                desktopTexture, 0, &cropBox);
+
             const std::uint64_t frameSequence = ++nextSequence_;
             // Keep a GPU-resident crop for the inference backend. A fresh texture is
             // published per acquired frame so a consumer holding the previous texture
@@ -274,10 +285,6 @@ void CaptureSession::Run(HWND targetWindow) {
                 gpuDesc.Usage = D3D11_USAGE_DEFAULT;
                 gpuDesc.BindFlags = D3D11_BIND_SHADER_RESOURCE;
                 if (SUCCEEDED(device->CreateTexture2D(&gpuDesc, nullptr, &gpuCrop))) {
-                    D3D11_BOX cropBox{
-                        static_cast<UINT>(left), static_cast<UINT>(top), 0,
-                        static_cast<UINT>(right), static_cast<UINT>(bottom), 1
-                    };
                     context->CopySubresourceRegion(gpuCrop, 0, 0, 0, 0,
                         desktopTexture, 0, &cropBox);
                     std::lock_guard lock(frameMutex_);
@@ -298,8 +305,7 @@ void CaptureSession::Run(HWND targetWindow) {
                 const auto* source = static_cast<const std::uint8_t*>(mapped.pData);
                 for (int y = 0; y < frame.height; ++y) {
                     const auto* srcRow = source +
-                        static_cast<size_t>(top + y) * mapped.RowPitch +
-                        static_cast<size_t>(left) * 4;
+                        static_cast<size_t>(y) * mapped.RowPitch;
                     auto* dstRow = frame.bgra.data() +
                         static_cast<size_t>(y) * frame.width * 4;
 
