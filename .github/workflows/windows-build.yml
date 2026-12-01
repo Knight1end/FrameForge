@@ -18,7 +18,6 @@ jobs:
       - name: Show toolchain versions
         run: |
           cmake --version
-          cl
       - name: Configure
         run: cmake -S FrameForge -B build -A x64
       - name: Build Release
