@@ -62,6 +62,7 @@ void CaptureSession::Stop() {
     {
         std::lock_guard lock(frameMutex_);
         SafeRelease(latestGpuFrame_);
+        latestGpuSequence_ = 0;
     }
 }
 
@@ -73,13 +74,14 @@ bool CaptureSession::GetLatestFrame(CaptureFrame& frame) {
     return true;
 }
 
-bool CaptureSession::GetLatestGpuTexture(ID3D11Texture2D** texture) {
+bool CaptureSession::GetLatestGpuTexture(ID3D11Texture2D** texture, std::uint64_t* sequence) {
     if (!texture) return false;
     *texture = nullptr;
     std::lock_guard lock(frameMutex_);
     if (!latestGpuFrame_) return false;
     latestGpuFrame_->AddRef();
     *texture = latestGpuFrame_;
+    if (sequence) *sequence = latestGpuSequence_;
     return true;
 }
 
@@ -220,6 +222,7 @@ void CaptureSession::Run(HWND targetWindow) {
                                       static_cast<LONG>(desc.Height));
 
         if (right > left && bottom > top) {
+            const std::uint64_t frameSequence = ++nextSequence_;
             // Keep a GPU-resident crop for the inference backend. A fresh texture is
             // published per acquired frame so a consumer holding the previous texture
             // can never race with the capture thread overwriting it.
@@ -245,10 +248,12 @@ void CaptureSession::Run(HWND targetWindow) {
                     SafeRelease(latestGpuFrame_);
                     latestGpuFrame_ = gpuCrop;
                     latestGpuFrame_->AddRef();
+                    latestGpuSequence_ = frameSequence;
                 }
             } else {
                 std::lock_guard lock(frameMutex_);
                 SafeRelease(latestGpuFrame_);
+                latestGpuSequence_ = 0;
             }
             SafeRelease(gpuCrop);
 
@@ -292,7 +297,7 @@ void CaptureSession::Run(HWND targetWindow) {
                 context->Unmap(staging, 0);
                 {
                     std::lock_guard lock(frameMutex_);
-                    frame.sequence = ++nextSequence_;
+                    frame.sequence = frameSequence;
                     latestFrame_ = std::move(frame);
                 }
             }
