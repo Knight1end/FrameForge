@@ -8,6 +8,7 @@
 #include <vector>
 
 struct ID3D11Texture2D;
+struct ID3D11Device;
 
 struct CaptureFrame {
     int width = 0;
@@ -26,9 +27,12 @@ public:
     bool Start(HWND targetWindow);
     void Stop();
     bool GetLatestFrame(CaptureFrame& frame);
-    // Returns an AddRef'd GPU-resident BGRA8 texture for a downstream D3D11/CUDA backend.
-    // The caller must Release() it. Returns false when no compatible frame is available.
-    bool GetLatestGpuTexture(ID3D11Texture2D** texture, std::uint64_t* sequence = nullptr);
+    // Returns an AddRef'd GPU-resident BGRA8 texture and, optionally, its owning D3D11 device.
+    // The caller must Release() both returned COM interfaces. The device is the exact device
+    // that created the texture, which is required for safe D3D11/CUDA interop.
+    // Returns false when no compatible frame is available.
+    bool GetLatestGpuTexture(ID3D11Texture2D** texture,
+        std::uint64_t* sequence = nullptr, ID3D11Device** device = nullptr);
     std::wstring GetError();
 
 private:
