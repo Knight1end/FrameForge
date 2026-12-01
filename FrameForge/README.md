@@ -27,8 +27,9 @@ This is the first capture milestone, not a finished frame-generation product:
 - Keep the game visible and preferably windowed or borderless. Minimized windows cannot be expected to capture correctly.
 - Fullscreen-exclusive compatibility is not guaranteed.
 - The UI preview still uses a CPU readback, but the staging surface is now cropped on the GPU to the selected client area before mapping; it no longer reads back the full monitor. A separate AddRef'd GPU-resident BGRA8 client-area crop is exposed by `CaptureSession::GetLatestGpuTexture()`. This is not GPU-only capture: the GPU crop is currently allocated per frame and the CPU preview path remains active.
-- **AI interpolation is not connected yet.** The generated-FPS field deliberately shows `--` instead of inventing a value. The GPU texture handoff currently supports BGRA8 desktop-duplication frames; RGBA8/RGB10A2 remain available to the CPU preview but do not produce a GPU inference texture.
-- No generated frames are displayed or inserted into the game's presentation path.
+- **RIFE inference code is now connected as an experimental preview path.** When the ONNX Runtime CUDA package and `models/rife49.onnx` are installed, the app validates the RIFE model schema, sends consecutive captured frames to a worker thread, and generates the midpoint (`t=0.5`) with RIFE v4.9. Only completed inference outputs contribute to Generated FPS. The generated frame is shown in FrameForge's preview window.
+- This is not yet a game-FPS multiplier: generated frames are **not inserted into the game's swapchain or displayed by the game**. The app still has no supported game presentation path.
+- If built without ONNX Runtime or if the CUDA provider/model is unavailable, the app remains capture-only and reports why. It does not silently count duplicate frames or claim generated FPS.
 
 ## Inference dependency decision: no TensorRT requirement
 
@@ -42,7 +43,7 @@ For this machine:
 
 The capture side exposes both the AddRef'd BGRA8 GPU texture and its exact owning D3D11 device through `CaptureSession::GetLatestGpuTexture()`. This matters because a CUDA/D3D11 interop consumer must use the device that owns the captured texture, rather than silently creating a separate D3D11 device.
 
-**Important:** ONNX Runtime CUDA, cuDNN, model loading, preprocessing, interpolation, and generated-frame presentation have **not** been integrated yet. The current program remains a capture/overlay prototype. The next engineering work is to connect D3D11 capture to CUDA safely, run a verified two-frame ONNX interpolation model through ONNX Runtime, and present only successfully generated output.
+**Important:** the current inference path converts captured BGRA frames to RIFE's RGB NCHW float tensors on the CPU, runs the model through ONNX Runtime's CUDA execution provider, then converts the generated tensor back to BGRA for the app preview. GPU-resident D3D11-to-CUDA tensor interop and zero-copy preprocessing are not implemented. This is an experimental inference milestone, not a finished game frame-generation/presentation system.
 
 DirectML is retained as a fallback option because it supports DirectX 12 GPUs on Windows 10 1903+, including NVIDIA GTX 600-series and newer. It avoids CUDA/cuDNN installation, but its execution provider uses D3D12 and has different resource-interoperability requirements. DirectML is in sustained engineering; Microsoft points new Windows deployments toward WinML.
 
@@ -50,6 +51,22 @@ Official references:
 - ONNX Runtime CUDA provider and CUDA/cuDNN compatibility: https://onnxruntime.ai/docs/execution-providers/CUDA-ExecutionProvider.html
 - ONNX Runtime GPU NuGet package: https://www.nuget.org/packages/Microsoft.ML.OnnxRuntime.Gpu
 - ONNX Runtime DirectML provider: https://onnxruntime.ai/docs/execution-providers/DirectML-ExecutionProvider.html
+
+## Enable the experimental RIFE CUDA inference path
+
+1. Install CUDA Toolkit 13.x and a cuDNN 9.x package compatible with that CUDA version. TensorRT is not required.
+2. Run `Setup-AI.bat`. It downloads the official ONNX Runtime GPU package and the RIFE 4.9 ONNX model, then verifies the model SHA-256.
+3. Make sure the CUDA Toolkit and cuDNN DLL folders are available on the Windows `PATH` when FrameForge starts.
+4. Reconfigure and rebuild from the FrameForge folder:
+
+```bat
+cmake -S . -B build -A x64
+cmake --build build --config Release
+```
+
+The build detects ONNX Runtime under `onnxruntime-gpu` (or `ORT_ROOT`). If it is absent, CMake warns and creates a capture-only build. The model is copied beside the executable under `models\\rife49.onnx`.
+
+RIFE model provenance: Practical-RIFE v4.9 ONNX export from [edgetools/rife](https://huggingface.co/edgetools/rife), MIT licensed. Model SHA-256: `76e4cef9ab42fa7dd4e8f6e4aba47462051e3faa969e4bca6479784fbab0ac6f`. The model's MIT notice is included in `models/RIFE-LICENSE.txt`.
 
 ## Build on Windows 10/11
 
@@ -74,11 +91,10 @@ build\\Release\\FrameForge.exe
 ## Remaining engineering milestones
 1. Replace per-frame GPU texture allocation with a safe reusable/ring-buffered GPU surface strategy and remove the remaining CPU readback from the normal inference path. The preview currently reads back only the cropped game client area.
 2. Add a Windows Graphics Capture backend for isolated window capture; DXGI Desktop Duplication remains a monitor-crop fallback and can include occluding windows/cursor.
-3. Integrate ONNX Runtime CUDA Execution Provider, validate provider/device availability, and ship or download a legally redistributable compatible interpolation model.
-4. Validate model input/output names, ranks, dimensions, tensor types, color layout, normalization, and dynamic/fixed resolution handling before enabling inference.
-5. Implement two-frame interpolation and only report generated FPS after a new output tensor/frame is successfully produced.
-6. Implement a supported output/presentation route, frame pacing, stale-frame dropping, and end-to-end latency instrumentation. Current capture-age telemetry is only a baseline, not display latency.
-7. Test packaged builds on a clean Windows environment and on the target RTX 3060 Ti.
+3. Move preprocessing and D3D11-to-CUDA tensor transfer off the CPU path, and optimize GPU memory reuse.
+4. Expand model compatibility and resolution handling; current code targets the documented RIFE 4.9 dynamic NCHW schema.
+5. Implement a supported output/presentation route into a game or supported compositor, frame pacing, stale-frame dropping, and end-to-end latency instrumentation. Current preview-only generation does not increase in-game FPS.
+6. Test inference speed/quality and packaged builds on a clean Windows environment and on the target RTX 3060 Ti.
 
 Do not describe the app as frame generation until interpolation and presentation are implemented and tested.
 
@@ -94,4 +110,4 @@ Run `Setup-FrameForge.bat` from the extracted project folder. It checks the NVID
 
 The helper does not silently install drivers, download third-party binaries from unofficial mirrors, or accept licences on your behalf.
 
-**Important:** the current application is still a capture prototype; AI frame interpolation and generated-frame presentation have not yet been integrated.
+**Important:** the current application is still a capture prototype; RIFE midpoint inference is an experimental preview feature when its dependencies are installed; generated frames are not yet presented inside games.
