@@ -7,12 +7,12 @@ FrameForge is a C++20 Windows application being developed toward real-time game 
 - Enumerates visible, sizeable top-level windows and shows their process names.
 - Refreshes and selects a game window.
 - Starts a DirectX 11 Desktop Duplication capture session on the monitor containing the selected window.
-- Crops the captured desktop image to the selected window's current bounds.
+- Crops the captured desktop image to the selected window's client-area bounds (excluding title bar and non-client borders).
 - Displays a live preview and reports capture errors.
 - F2 global hotkey toggles a small, click-through performance overlay.
-- Overlay follows the selected game window and hides when another application is foreground (Alt+Tab).
+- Overlay follows the selected game client area and hides when another application is foreground (Alt+Tab); its visibility is refreshed by the UI timer.
 - Capture FPS is counted only when a new Desktop Duplication frame sequence arrives, avoiding repeated-frame inflation.
-- Overlay includes a 60-sample graph for capture and generated FPS.
+- Overlay includes a 60-sample graph for capture and generated FPS, plus capture-to-UI age telemetry. The age starts after the CPU preview copy completes; it is not end-to-end display latency.
 - Writes crash diagnostics to `crash.log`.
 
 ## Important capture limitations
@@ -21,7 +21,7 @@ This is the first capture milestone, not a finished frame-generation product:
 - Other windows, overlays, or the cursor may appear over the game in the preview.
 - Keep the game visible and preferably windowed or borderless. Minimized windows cannot be expected to capture correctly.
 - Fullscreen-exclusive compatibility is not guaranteed.
-- The UI preview still uses a CPU readback. A separate AddRef'd GPU-resident BGRA8 crop is exposed by `CaptureSession::GetLatestGpuTexture()`. This is only a capture handoff; the CPU preview path remains active.
+- The UI preview still uses a CPU readback from a full-monitor staging texture. A separate AddRef'd GPU-resident BGRA8 client-area crop is exposed by `CaptureSession::GetLatestGpuTexture()`. This is not GPU-only capture: the GPU crop is currently allocated per frame and the CPU preview path remains active.
 - **AI interpolation is not connected yet.** The generated-FPS field deliberately shows `--` instead of inventing a value. The GPU texture handoff currently supports BGRA8 desktop-duplication frames; RGBA8/RGB10A2 remain available to the CPU preview but do not produce a GPU inference texture.
 - No generated frames are displayed or inserted into the game's presentation path.
 
@@ -35,7 +35,7 @@ For this machine:
 - ONNX Runtime GPU packages from version 1.27 onward are built for CUDA 13.0 by default and require CUDA 13.0 or newer plus cuDNN 9.x. CUDA 13.5 satisfies the CUDA-version floor; the matching cuDNN 9 runtime is still required.
 - The official ONNX Runtime compatibility table lists CUDA 13.0 builds for versions 1.27–1.30 and NuGet GPU packages.
 
-The capture side now exposes both the AddRef'd BGRA8 GPU texture and its exact owning D3D11 device through `CaptureSession::GetLatestGpuTexture()`. This matters because a CUDA/D3D11 interop consumer must use the device that owns the captured texture, rather than silently creating a separate D3D11 device.
+The capture side exposes both the AddRef'd BGRA8 GPU texture and its exact owning D3D11 device through `CaptureSession::GetLatestGpuTexture()`. This matters because a CUDA/D3D11 interop consumer must use the device that owns the captured texture, rather than silently creating a separate D3D11 device.
 
 **Important:** ONNX Runtime CUDA, cuDNN, model loading, preprocessing, interpolation, and generated-frame presentation have **not** been integrated yet. The current program remains a capture/overlay prototype. The next engineering work is to connect D3D11 capture to CUDA safely, run a verified two-frame ONNX interpolation model through ONNX Runtime, and present only successfully generated output.
 
@@ -67,12 +67,13 @@ build\\Release\\FrameForge.exe
 ```
 
 ## Remaining engineering milestones
-1. Validate capture stability, overlay positioning, and F2 behaviour on multiple games and displays.
-2. Validate the GPU texture handoff and design a low-copy D3D11-to-CUDA inference bridge using the capture session's owning D3D11 device.
-3. Integrate ONNX Runtime CUDA Execution Provider with a CUDA 13-compatible build and matching cuDNN 9 runtime, plus a legally redistributable, compatible frame-interpolation ONNX model.
-4. Implement interpolation, including model input/output validation and correct frame pacing.
-5. Design a supported frame-presentation/output path.
-6. Measure frame pacing, latency, quality, GPU memory use, and compatibility.
+1. Replace per-frame GPU texture allocation with a safe reusable/ring-buffered GPU surface strategy and remove the full-frame CPU readback from the normal inference path.
+2. Add a Windows Graphics Capture backend for isolated window capture; DXGI Desktop Duplication remains a monitor-crop fallback and can include occluding windows/cursor.
+3. Integrate ONNX Runtime CUDA Execution Provider, validate provider/device availability, and ship or download a legally redistributable compatible interpolation model.
+4. Validate model input/output names, ranks, dimensions, tensor types, color layout, normalization, and dynamic/fixed resolution handling before enabling inference.
+5. Implement two-frame interpolation and only report generated FPS after a new output tensor/frame is successfully produced.
+6. Implement a supported output/presentation route, frame pacing, stale-frame dropping, and end-to-end latency instrumentation. Current capture-age telemetry is only a baseline, not display latency.
+7. Test packaged builds on a clean Windows environment and on the target RTX 3060 Ti.
 
 Do not describe the app as frame generation until interpolation and presentation are implemented and tested.
 
