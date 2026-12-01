@@ -1,4 +1,4 @@
-# FrameForge 0.2.0 — Windows capture prototype
+# FrameForge 0.3.0 — Capture and performance overlay milestone
 
 FrameForge is a fresh C++20 Windows application intended to become a game frame-generation tool.
 
@@ -9,6 +9,10 @@ FrameForge is a fresh C++20 Windows application intended to become a game frame-
 - Starts a DirectX 11 Desktop Duplication capture session on the monitor containing the selected window.
 - Crops the captured desktop image to the selected window's current bounds.
 - Displays a live preview and reports capture errors.
+- F2 global hotkey toggles a small, click-through performance overlay.
+- Overlay follows the selected game window and hides when another application is foreground (Alt+Tab).
+- Capture FPS is counted only when a new Desktop Duplication frame sequence arrives, avoiding repeated-frame inflation.
+- Overlay includes a 60-sample graph for capture and generated FPS.
 - Writes crash diagnostics to `crash.log`.
 
 ## Important capture limitations
@@ -18,7 +22,7 @@ This is the first capture milestone, not a finished frame-generation product:
 - Keep the game visible and preferably windowed or borderless. Minimized windows cannot be expected to capture correctly.
 - Fullscreen-exclusive compatibility is not guaranteed.
 - Captured frames are copied to CPU memory for this prototype, so performance is not optimized.
-- No optical-flow or AI interpolation is implemented yet.
+- **AI interpolation is not connected yet.** The generated-FPS field deliberately shows `--` instead of inventing a value.
 - No generated frames are displayed or inserted into the game's presentation path.
 
 ## Build on Windows 10/11
@@ -41,10 +45,10 @@ The executable is created at:
 build\\Release\\FrameForge.exe
 ```
 
-## Next engineering milestones
-1. Validate capture stability and performance on multiple games and displays.
+## Remaining engineering milestones
+1. Validate capture stability, overlay positioning, and F2 behaviour on multiple games and displays.
 2. Keep captured frames on the GPU and add a D3D11 processing pipeline.
-3. Implement motion estimation and frame interpolation.
+3. Integrate and validate a licensed AI interpolation model and TensorRT execution path.
 4. Design a supported frame-presentation/output path.
 5. Measure frame pacing, latency, and compatibility.
 
