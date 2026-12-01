@@ -15,6 +15,10 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Show toolchain versions
+        run: |
+          cmake --version
+          cl
       - name: Configure
         run: cmake -S FrameForge -B build -A x64
       - name: Build Release
