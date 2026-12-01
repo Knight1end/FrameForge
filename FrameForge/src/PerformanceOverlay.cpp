@@ -5,7 +5,7 @@
 
 namespace {
 constexpr int OVERLAY_WIDTH = 300;
-constexpr int OVERLAY_HEIGHT = 154;
+constexpr int OVERLAY_HEIGHT = 174;
 constexpr COLORREF BG = RGB(18, 22, 30);
 constexpr COLORREF FG = RGB(235, 240, 248);
 constexpr COLORREF MUTED = RGB(145, 157, 174);
@@ -50,9 +50,10 @@ void PerformanceOverlay::Toggle() {
     RefreshVisibility();
 }
 
-void PerformanceOverlay::Update(float captureFps, float generatedFps, bool aiReady) {
+void PerformanceOverlay::Update(float captureFps, float generatedFps, float captureAgeMs, bool aiReady) {
     captureFps_ = std::max(0.0f, captureFps);
     generatedFps_ = std::max(0.0f, generatedFps);
+    captureAgeMs_ = std::max(0.0f, captureAgeMs);
     aiReady_ = aiReady;
     captureHistory_[historyIndex_] = captureFps_;
     generatedHistory_[historyIndex_] = generatedFps_;
@@ -124,10 +125,13 @@ void PerformanceOverlay::Paint(HDC dc) {
     TextOutW(dc, 12, 52, generated.c_str(), static_cast<int>(generated.size()));
 
     SetTextColor(dc, MUTED);
-    const wchar_t* note = L"Live history  |  60 samples";
-    TextOutW(dc, 12, 72, note, lstrlenW(note));
+    SetTextColor(dc, MUTED);
+    std::wstring age = L"CAPTURE AGE  " + std::to_wstring(captureAgeMs_) + L" ms";
+    TextOutW(dc, 12, 72, age.c_str(), static_cast<int>(age.size()));
+    const wchar_t* note = L"FPS history  |  60 samples";
+    TextOutW(dc, 12, 91, note, lstrlenW(note));
 
-    RECT graph{ 12, 92, 288, 143 };
+    RECT graph{ 12, 110, 288, 163 };
     HPEN gridPen = CreatePen(PS_SOLID, 1, RGB(48, 57, 70));
     HGDIOBJ oldPen = SelectObject(dc, gridPen);
     for (int i = 0; i <= 2; ++i) {
