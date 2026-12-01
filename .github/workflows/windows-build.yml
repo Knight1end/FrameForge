@@ -45,3 +45,9 @@ jobs:
         run: cmake -S FrameForge -B build-onnx -A x64 -DFRAMEFORGE_ORT_ROOT="$env:ORT_ROOT"
       - name: Build RIFE inference integration
         run: cmake --build build-onnx --config Release --parallel
+      - name: Run RIFE model smoke test (CPU provider)
+        shell: pwsh
+        run: |
+          $model = (Resolve-Path .\FrameForge\models\rife49.onnx).Path
+          & .\build-onnx\Release\FrameForgeInferenceSmokeTest.exe $model
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
