@@ -55,3 +55,12 @@ Do not describe the app as frame generation until interpolation and presentation
 FrameForge writes `crash.log` beside `FrameForge.exe` (normally `build\\Release\\crash.log`). It records startup/normal shutdown and details for unhandled Windows exceptions, `std::terminate`, invalid CRT parameters, and pure virtual calls.
 
 If the application crashes, send `crash.log` back with the steps that caused the crash. Some abrupt failures (for example power loss, forced termination, or a GPU driver reset that kills the process) may not be loggable.
+
+
+## Dependency setup helper
+
+Run \`Setup-FrameForge.bat\` from the extracted project folder to check for the NVIDIA driver, CUDA Toolkit, TensorRT SDK, CMake, and MSVC. If a dependency is missing, the helper opens the relevant official vendor download page and explains what to do next.
+
+The helper does not silently install GPU drivers, download TensorRT from unofficial mirrors, or accept licences on your behalf. TensorRT is a separate NVIDIA SDK and may require an NVIDIA developer login and manual ZIP extraction. Put the extracted SDK in a \`TensorRT\` folder beside the setup script, or set the \`TENSORRT_ROOT\` environment variable.
+
+**Important:** this helper only checks prerequisites. The current FrameForge application is still a capture prototype; AI frame interpolation and generated-frame presentation have not yet been integrated.
