@@ -74,11 +74,21 @@ bool CaptureSession::GetLatestFrame(CaptureFrame& frame) {
     return true;
 }
 
-bool CaptureSession::GetLatestGpuTexture(ID3D11Texture2D** texture, std::uint64_t* sequence) {
+bool CaptureSession::GetLatestGpuTexture(ID3D11Texture2D** texture,
+    std::uint64_t* sequence, ID3D11Device** device) {
     if (!texture) return false;
     *texture = nullptr;
+    if (device) *device = nullptr;
+
     std::lock_guard lock(frameMutex_);
     if (!latestGpuFrame_) return false;
+
+    // Return the texture and its actual owning device. A downstream CUDA/D3D
+    // consumer must use this device rather than silently creating a second one.
+    if (device) {
+        latestGpuFrame_->GetDevice(device);
+        if (!*device) return false;
+    }
     latestGpuFrame_->AddRef();
     *texture = latestGpuFrame_;
     if (sequence) *sequence = latestGpuSequence_;
