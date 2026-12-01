@@ -10,34 +10,63 @@ function Test-Command($name) {
 }
 
 Write-Host "FRAMEFORGE SETUP" -ForegroundColor Green
-Write-Host "This wizard checks the current capture app and the planned AI runtime."
-Write-Host "TensorRT is OPTIONAL and is NOT required by the selected no-TensorRT route."
+Write-Host "TensorRT is NOT required. The primary AI route is ONNX Runtime CUDA."
+Write-Host "DirectML remains a fallback route; neither inference backend is integrated yet."
 
 Write-Section "1. NVIDIA GPU and driver"
 if (Test-Command "nvidia-smi") {
     nvidia-smi
 } else {
-    Write-Warning "nvidia-smi was not found. The capture-only app can still build, but NVIDIA GPU inference will not be available."
+    Write-Warning "nvidia-smi was not found. Check that the NVIDIA driver is installed."
 }
 
-Write-Section "2. CUDA Toolkit (optional for the current capture build)"
-$cuda = Test-Command "nvcc"
-if ($cuda) {
+Write-Section "2. CUDA Toolkit"
+$cudaRoot = $env:CUDA_PATH
+$nvcc = Get-Command "nvcc" -ErrorAction SilentlyContinue
+if ($nvcc) {
     nvcc --version
+} elseif ($cudaRoot -and (Test-Path (Join-Path $cudaRoot "bin\nvcc.exe"))) {
+    & (Join-Path $cudaRoot "bin\nvcc.exe") --version
 } else {
     Write-Warning "CUDA Toolkit compiler (nvcc) was not found."
-    Write-Host "CUDA is not needed to compile the current DirectX 11 capture milestone."
-    Write-Host "If you want CUDA development tools, use the official installer:"
-    Write-Host "https://developer.nvidia.com/cuda-downloads"
+    Write-Host "Install CUDA Toolkit from https://developer.nvidia.com/cuda-downloads"
+}
+if ($cudaRoot) {
+    Write-Host "CUDA_PATH: $cudaRoot"
+} else {
+    Write-Warning "CUDA_PATH is not set in this PowerShell session. Reopen the terminal after installation."
 }
 
-Write-Section "3. AI runtime route: ONNX Runtime + DirectML"
-Write-Host "Selected fallback: ONNX Runtime DirectML. It supports Windows 10 and NVIDIA DirectX 12 GPUs."
-Write-Host "TensorRT approval/download is not required for this route."
+Write-Section "3. cuDNN 9 (required for ONNX Runtime CUDA)"
+$cudnnRoots = @()
+if ($env:CUDNN_ROOT) { $cudnnRoots += $env:CUDNN_ROOT }
+if ($cudaRoot) { $cudnnRoots += $cudaRoot }
+$cudnnFound = $false
+foreach ($root in ($cudnnRoots | Select-Object -Unique)) {
+    $header = Join-Path $root "include\cudnn_version.h"
+    $dll = Join-Path $root "bin\cudnn64_9.dll"
+    if ((Test-Path $header) -and (Test-Path $dll)) {
+        Write-Host "cuDNN 9 found under: $root" -ForegroundColor Green
+        $cudnnFound = $true
+        break
+    }
+}
+if (-not $cudnnFound) {
+    Write-Warning "cuDNN 9 was not detected. ONNX Runtime CUDA inference will need cuDNN 9 DLLs."
+    Write-Host "Official NVIDIA cuDNN downloads: https://developer.nvidia.com/cudnn"
+    Write-Host "Use a cuDNN 9 build compatible with CUDA 13.x. Set CUDNN_ROOT if extracted separately."
+}
+
+Write-Section "4. ONNX Runtime (no TensorRT)"
+Write-Host "Recommended runtime: ONNX Runtime GPU 1.27+ built for CUDA 13.0 and cuDNN 9."
+Write-Host "CUDA 13.0+ packages are compatible with CUDA 13.5; cuDNN major version must match."
+Write-Host "Official compatibility table: https://onnxruntime.ai/docs/execution-providers/CUDA-ExecutionProvider.html"
+Write-Host "Official NuGet package: https://www.nuget.org/packages/Microsoft.ML.OnnxRuntime.Gpu"
+Write-Host "DirectML fallback (no CUDA/cuDNN dependency): https://www.nuget.org/packages/Microsoft.ML.OnnxRuntime.DirectML"
 $ortCandidates = @()
 if ($env:ORT_ROOT) { $ortCandidates += $env:ORT_ROOT }
 $ortCandidates += @(
-    (Join-Path $PSScriptRoot "onnxruntime-directml"),
+    (Join-Path $PSScriptRoot "onnxruntime-gpu"),
     (Join-Path $PSScriptRoot "onnxruntime")
 )
 $ortRoot = $null
@@ -53,16 +82,10 @@ foreach ($candidate in ($ortCandidates | Select-Object -Unique)) {
 if ($ortRoot) {
     Write-Host "ONNX Runtime files found: $ortRoot" -ForegroundColor Green
 } else {
-    Write-Host "ONNX Runtime DirectML is not installed yet (not needed for the current capture-only build)." -ForegroundColor Yellow
-    Write-Host "Official C++ / Windows package information:"
-    Write-Host "https://onnxruntime.ai/docs/get-started/with-cpp.html"
-    Write-Host "Official NuGet package:"
-    Write-Host "https://www.nuget.org/packages/Microsoft.ML.OnnxRuntime.DirectML"
+    Write-Host "ONNX Runtime is not installed yet. It is not required for the current capture-only build." -ForegroundColor Yellow
 }
-Write-Host ""
-Write-Host "TensorRT check skipped: FrameForge is being moved to an ONNX Runtime backend."
 
-Write-Section "4. Build tools"
+Write-Section "5. Build tools"
 $cmakeOk = Test-Command "cmake"
 $clOk = Test-Command "cl"
 if ($cmakeOk) { cmake --version | Select-Object -First 1 }
@@ -73,7 +96,7 @@ else { Write-Warning "MSVC compiler is not available in this PowerShell session.
 Write-Section "Result"
 if ($cmakeOk -and $clOk) {
     Write-Host "Build prerequisites for the current capture app are present." -ForegroundColor Green
-    Write-Host "CUDA and ONNX Runtime are optional until their inference integration is added."
+    Write-Host "AI inference dependencies are checked separately and are not yet integrated."
 } else {
     Write-Host "Build setup is incomplete. Install the missing build tools, then run this wizard again." -ForegroundColor Yellow
 }
