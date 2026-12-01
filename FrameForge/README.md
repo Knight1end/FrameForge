@@ -38,8 +38,8 @@ TensorRT is no longer a required dependency. The selected NVIDIA path is **ONNX 
 For this machine:
 - GPU: GeForce RTX 3060 Ti (Ampere, CUDA-capable).
 - CUDA Toolkit: the user is installing CUDA 13.5.
-- The setup script downloads the Windows x64 ONNX Runtime 1.27.0 CUDA 13 GPU archive (`gpu_cuda13`); it requires CUDA 13.0 or newer plus cuDNN 9.x. CUDA 13.5 satisfies the CUDA-version floor; the matching cuDNN 9 runtime is still required.
-- The setup script uses the official NuGet GPU Windows package because Microsoft's GitHub release assets are no longer available. It verifies the package SHA-256 before extracting headers, import library, and provider DLLs.
+- The setup script downloads the Windows x64 ONNX Runtime 1.32.0 CUDA 13 GPU NuGet package; it requires CUDA 13.0 or newer plus cuDNN 9.x. CUDA 13.5 satisfies the CUDA-version floor; the matching cuDNN 9 runtime is still required.
+- The setup script uses the official NuGet GPU Windows package. It verifies the package SHA-256 before extracting headers, import library, runtime DLLs, and provider DLLs.
 
 The capture side exposes both the AddRef'd BGRA8 GPU texture and its exact owning D3D11 device through `CaptureSession::GetLatestGpuTexture()`. This matters because a CUDA/D3D11 interop consumer must use the device that owns the captured texture, rather than silently creating a separate D3D11 device.
 
@@ -55,7 +55,7 @@ Official references:
 ## Enable the experimental RIFE CUDA inference path
 
 1. Install CUDA Toolkit 13.x and a cuDNN 9.x package compatible with that CUDA version. TensorRT is not required.
-2. Run `Setup-AI.bat`. It downloads the official ONNX Runtime GPU package and the RIFE 4.9 ONNX model, then verifies the model SHA-256.
+2. Run `Setup-AI.bat`. It downloads the official ONNX Runtime 1.32.0 CUDA 13 GPU NuGet package and the RIFE 4.9 ONNX model, then verifies both package/model checksums.
 3. Make sure the CUDA Toolkit and cuDNN DLL folders are available on the Windows `PATH` when FrameForge starts.
 4. Reconfigure and rebuild from the FrameForge folder:
 
@@ -64,13 +64,13 @@ cmake -S . -B build -A x64
 cmake --build build --config Release
 ```
 
-The build detects ONNX Runtime under `onnxruntime-gpu` (or `ORT_ROOT`). If it is absent, CMake warns and creates a capture-only build. The model is copied beside the executable under `models\\rife49.onnx`.
+The build detects ONNX Runtime under `onnxruntime-gpu` (or `ORT_ROOT`). If it is absent, CMake warns and creates a capture-only build. The model is copied beside the executable under `models\\rife49.onnx`. When ONNX Runtime is found, CMake also builds `FrameForgeInferenceSmokeTest`; CI runs it against the downloaded model with the CPU provider to verify that two sample frames produce a valid midpoint output. This does not validate CUDA execution or GPU performance.
 
 RIFE model provenance: Practical-RIFE v4.9 ONNX export from [edgetools/rife](https://huggingface.co/edgetools/rife), MIT licensed. Model SHA-256: `76e4cef9ab42fa7dd4e8f6e4aba47462051e3faa969e4bca6479784fbab0ac6f`. The model's MIT notice is included in `models/RIFE-LICENSE.txt`.
 
 ## Build on Windows 10/11
 
-Requirements for the current capture milestone:
+Requirements for the capture and experimental inference preview:
 - Visual Studio 2022 Build Tools (Desktop development with C++)
 - CMake 3.24 or newer
 - A graphics driver supporting DXGI Desktop Duplication
