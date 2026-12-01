@@ -41,6 +41,36 @@ float g_generatedFps = 0.0f;
 float g_inferenceMs = 0.0f;
 bool g_aiReady = false;
 
+void DrawPanel(HDC dc, RECT rect, COLORREF fill, COLORREF border) {
+    HBRUSH brush = CreateSolidBrush(fill);
+    HPEN pen = CreatePen(PS_SOLID, 1, border);
+    HGDIOBJ oldBrush = SelectObject(dc, brush);
+    HGDIOBJ oldPen = SelectObject(dc, pen);
+    RoundRect(dc, rect.left, rect.top, rect.right, rect.bottom, 12, 12);
+    SelectObject(dc, oldBrush); SelectObject(dc, oldPen);
+    DeleteObject(brush); DeleteObject(pen);
+}
+void DrawUiText(HDC dc, const wchar_t* value, int x, int y, int height,
+                COLORREF color, int weight = FW_NORMAL, int size = 10) {
+    HFONT font = CreateFontW(-MulDiv(size, GetDeviceCaps(dc, LOGPIXELSY), 72),
+        0, 0, 0, weight, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
+        OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY,
+        DEFAULT_PITCH | FF_DONTCARE, L"Segoe UI");
+    HGDIOBJ old = SelectObject(dc, font);
+    SetBkMode(dc, TRANSPARENT); SetTextColor(dc, color);
+    RECT r{ x, y, x + 560, y + height };
+    DrawTextW(dc, value, -1, &r, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
+    SelectObject(dc, old); DeleteObject(font);
+}
+void DrawMetric(HDC dc, int x, const wchar_t* label, const std::wstring& value,
+                const wchar_t* suffix, COLORREF accent) {
+    RECT card{ x, 616, x + 137, 674 };
+    DrawPanel(dc, card, RGB(28, 32, 41), RGB(49, 56, 68));
+    DrawUiText(dc, label, x + 12, 621, 16, RGB(147, 158, 176), FW_SEMIBOLD, 8);
+    DrawUiText(dc, value.c_str(), x + 12, 638, 27, accent, FW_BOLD, 16);
+    DrawUiText(dc, suffix, x + 80, 643, 18, RGB(147, 158, 176), FW_NORMAL, 8);
+}
+
 void SetStatus(const std::wstring& text) {
     SetWindowTextW(g_status, text.c_str());
 }
