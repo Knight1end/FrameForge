@@ -1,6 +1,7 @@
 name: Windows build
 
 on:
+  workflow_dispatch:
   push:
     branches:
       - main
@@ -51,3 +52,71 @@ jobs:
           $model = (Resolve-Path .\FrameForge\models\rife49.onnx).Path
           & .\build-onnx\Release\FrameForgeInferenceSmokeTest.exe $model
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Assemble ready-to-run Windows package
+        shell: pwsh
+        run: |
+          $package = Join-Path $env:RUNNER_TEMP "FrameForge-0.4.0-Windows-x64"
+          New-Item -ItemType Directory -Force -Path $package,(Join-Path $package "models") | Out-Null
+          Copy-Item .\build-onnx\Release\FrameForge.exe $package
+          Copy-Item .\build-onnx\Release\onnxruntime*.dll $package
+          Copy-Item .\build-onnx\Release\models\rife49.onnx (Join-Path $package "models\rife49.onnx")
+          Copy-Item .\FrameForge\models\RIFE-LICENSE.txt (Join-Path $package "models\RIFE-LICENSE.txt")
+          foreach ($notice in @("LICENSE", "ThirdPartyNotices.txt")) {
+            $source = Join-Path .\FrameForge\onnxruntime-gpu $notice
+            if (Test-Path $source) { Copy-Item $source $package }
+          }
+          @'
+          @echo off
+          setlocal
+          cd /d "%~dp0"
+          if defined CUDA_PATH if exist "%CUDA_PATH%\bin" set "PATH=%CUDA_PATH%\bin;%PATH%"
+          if defined CUDNN_ROOT if exist "%CUDNN_ROOT%\bin" set "PATH=%CUDNN_ROOT%\bin;%PATH%"
+          if defined CUDNN_ROOT if exist "%CUDNN_ROOT%\bin\x64" set "PATH=%CUDNN_ROOT%\bin\x64;%PATH%"
+          where cudart64_13.dll >nul 2>nul || goto :missing_cuda
+          where cublas64_13.dll >nul 2>nul || goto :missing_cuda
+          where cudnn64_9.dll >nul 2>nul || goto :missing_cudnn
+          if not exist "models\rife49.onnx" (
+            echo Missing AI model: models\rife49.onnx
+            pause
+            exit /b 2
+          )
+          start "" "%~dp0FrameForge.exe"
+          exit /b 0
+          :missing_cuda
+          echo CUDA 13 runtime DLLs were not found.
+          echo Install CUDA Toolkit 13.x and ensure CUDA_PATH is set, or add its bin folder to PATH.
+          echo The NVIDIA display driver alone is not the CUDA Toolkit.
+          pause
+          exit /b 3
+          :missing_cudnn
+          echo cuDNN 9 runtime DLL cudnn64_9.dll was not found.
+          echo Install cuDNN 9 for CUDA 13.x and set CUDNN_ROOT to its extracted folder.
+          pause
+          exit /b 4
+          '@ | Set-Content (Join-Path $package "Launch-FrameForge.bat") -Encoding ASCII
+          @'
+          FrameForge 0.4.0 - Windows x64
+          
+          QUICK START
+          1. Install the current NVIDIA driver for your RTX GPU.
+          2. Install CUDA Toolkit 13.x.
+          3. Install cuDNN 9.x for CUDA 13.x. Set CUDNN_ROOT to its extracted folder if it is not already on PATH.
+          4. Extract this folder completely.
+          5. Run Launch-FrameForge.bat.
+          
+          The package includes FrameForge.exe, RIFE 4.9 ONNX model, ONNX Runtime CUDA provider DLLs, and license notices.
+          CUDA Toolkit and cuDNN are NVIDIA prerequisites and are not bundled.
+          
+          If launch reports missing CUDA DLLs, check CUDA_PATH and its bin folder.
+          If it reports missing cuDNN, set CUDNN_ROOT to the folder containing include and bin (or bin\x64).
+          
+          This build generates RIFE midpoint frames in the FrameForge preview. It does not insert generated frames into games or increase in-game FPS yet.
+          '@ | Set-Content (Join-Path $package "README-FIRST.txt") -Encoding UTF8
+      - name: Upload ready-to-run Windows package
+        uses: actions/upload-artifact@v4
+        with:
+          name: FrameForge-0.4.0-Windows-x64-AI
+          path: ${{ runner.temp }}\FrameForge-0.4.0-Windows-x64\*
+          if-no-files-found: error
+          retention-days: 30
