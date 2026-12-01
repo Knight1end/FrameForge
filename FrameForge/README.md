@@ -45,7 +45,7 @@ The capture side exposes both the AddRef'd BGRA8 GPU texture and its exact ownin
 
 **Important:** the current inference path converts captured BGRA frames to RIFE's RGB NCHW float tensors on the CPU, runs the model through ONNX Runtime's CUDA execution provider, then converts the generated tensor back to BGRA for the app preview. GPU-resident D3D11-to-CUDA tensor interop and zero-copy preprocessing are not implemented. This is an experimental inference milestone, not a finished game frame-generation/presentation system.
 
-DirectML is retained as a fallback option because it supports DirectX 12 GPUs on Windows 10 1903+, including NVIDIA GTX 600-series and newer. It avoids CUDA/cuDNN installation, but its execution provider uses D3D12 and has different resource-interoperability requirements. DirectML is in sustained engineering; Microsoft points new Windows deployments toward WinML.
+DirectML is not wired into the current inference path. It remains a possible future alternative because it supports DirectX 12 GPUs on Windows 10 1903+, but it uses D3D12 and has different resource-interoperability requirements. DirectML is in sustained engineering; Microsoft points new Windows deployments toward WinML.
 
 Official references:
 - ONNX Runtime CUDA provider and CUDA/cuDNN compatibility: https://onnxruntime.ai/docs/execution-providers/CUDA-ExecutionProvider.html
@@ -106,7 +106,7 @@ If the application crashes, send `crash.log` back with the steps that caused the
 
 ## Dependency setup helper
 
-Run `Setup-FrameForge.bat` from the extracted project folder. It checks the NVIDIA driver, optional CUDA Toolkit, CMake, and MSVC. It no longer blocks setup on TensorRT. It also shows the official ONNX Runtime DirectML C++/NuGet resources for the planned inference backend.
+Run `Setup-FrameForge.bat` from the extracted project folder. It checks the NVIDIA driver, optional CUDA Toolkit, CMake, and MSVC. It no longer blocks setup on TensorRT. It also shows optional DirectML references; the current experimental inference path uses ONNX Runtime CUDA.
 
 The helper does not silently install drivers, download third-party binaries from unofficial mirrors, or accept licences on your behalf.
 
