@@ -283,11 +283,11 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT message, WPARAM wParam, LPARAM lPara
             CaptureFrame generated;
             float inferenceMs = 0.0f;
             if (g_aiReady && g_interpolator.GetLatestFrame(generated, inferenceMs)) {
-                g_generatedFrame = std::move(generated);
-                g_inferenceMs = inferenceMs;
                 if (generated.sequence > g_lastGeneratedSequence)
                     g_generatedFramesInWindow += generated.sequence - g_lastGeneratedSequence;
                 g_lastGeneratedSequence = generated.sequence;
+                g_generatedFrame = std::move(generated);
+                g_inferenceMs = inferenceMs;
                 InvalidateRect(hwnd, nullptr, FALSE);
             }
             const auto now = std::chrono::steady_clock::now();
