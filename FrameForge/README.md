@@ -68,8 +68,8 @@ build\\Release\\FrameForge.exe
 
 ## Remaining engineering milestones
 1. Validate capture stability, overlay positioning, and F2 behaviour on multiple games and displays.
-2. Validate the GPU texture handoff and design a low-copy D3D11-to-DirectML inference bridge.
-3. Integrate ONNX Runtime DirectML and a legally redistributable, compatible frame-interpolation ONNX model.
+2. Validate the GPU texture handoff and design a low-copy D3D11-to-CUDA inference bridge using the capture session's owning D3D11 device.
+3. Integrate ONNX Runtime CUDA Execution Provider with a CUDA 13-compatible build and matching cuDNN 9 runtime, plus a legally redistributable, compatible frame-interpolation ONNX model.
 4. Implement interpolation, including model input/output validation and correct frame pacing.
 5. Design a supported frame-presentation/output path.
 6. Measure frame pacing, latency, quality, GPU memory use, and compatibility.
