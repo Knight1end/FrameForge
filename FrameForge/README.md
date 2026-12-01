@@ -38,7 +38,7 @@ TensorRT is no longer a required dependency. The selected NVIDIA path is **ONNX 
 For this machine:
 - GPU: GeForce RTX 3060 Ti (Ampere, CUDA-capable).
 - CUDA Toolkit: the user is installing CUDA 13.5.
-- ONNX Runtime GPU packages from version 1.27 onward are built for CUDA 13.0 by default and require CUDA 13.0 or newer plus cuDNN 9.x. CUDA 13.5 satisfies the CUDA-version floor; the matching cuDNN 9 runtime is still required.
+- The setup script downloads the Windows x64 ONNX Runtime 1.27.0 CUDA 13 GPU archive (`gpu_cuda13`); it requires CUDA 13.0 or newer plus cuDNN 9.x. CUDA 13.5 satisfies the CUDA-version floor; the matching cuDNN 9 runtime is still required.
 - The CUDA 13 archive naming is distinct from the CUDA 12 default GPU archive; Setup-AI.ps1 selects the explicit `gpu_cuda13` package.
 
 The capture side exposes both the AddRef'd BGRA8 GPU texture and its exact owning D3D11 device through `CaptureSession::GetLatestGpuTexture()`. This matters because a CUDA/D3D11 interop consumer must use the device that owns the captured texture, rather than silently creating a separate D3D11 device.
@@ -96,7 +96,7 @@ build\\Release\\FrameForge.exe
 5. Implement a supported output/presentation route into a game or supported compositor, frame pacing, stale-frame dropping, and end-to-end latency instrumentation. Current preview-only generation does not increase in-game FPS.
 6. Test inference speed/quality and packaged builds on a clean Windows environment and on the target RTX 3060 Ti.
 
-Do not describe the app as frame generation until interpolation and presentation are implemented and tested.
+Do not describe the app as an in-game FPS multiplier until generated frames are presented through a supported game/compositor path and tested.
 
 ## Crash logging
 
@@ -110,4 +110,4 @@ Run `Setup-FrameForge.bat` from the extracted project folder. It checks the NVID
 
 The helper does not silently install drivers, download third-party binaries from unofficial mirrors, or accept licences on your behalf.
 
-**Important:** the current application is still a capture prototype; RIFE midpoint inference is an experimental preview feature when its dependencies are installed; generated frames are not yet presented inside games.
+**Important:** the current application now has experimental RIFE midpoint inference in its own preview, but generated frames are not yet presented inside games and do not increase in-game FPS.
