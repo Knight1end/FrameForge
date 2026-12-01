@@ -311,6 +311,12 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT message, WPARAM wParam, LPARAM lPara
                     ? static_cast<float>(nowNs - g_frame.captureTimestampNs) / 1000000.0f
                     : 0.0f;
             }
+            // Surface asynchronous model/runtime errors instead of leaving a silent 0 generated FPS.
+            if (g_aiReady) {
+                const std::wstring aiStatus = g_interpolator.GetStatus();
+                if (aiStatus.rfind(L"Inference failed:", 0) == 0)
+                    SetStatus(aiStatus);
+            }
             // Generated FPS counts only newly completed RIFE outputs, never copied frames.
             g_overlay.Update(g_captureFps, g_generatedFps, g_captureAgeMs, g_aiReady);
             const std::wstring error = g_capture.GetError();
