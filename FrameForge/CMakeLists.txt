@@ -49,6 +49,21 @@ if(ORT_INCLUDE_DIR AND ORT_LIBRARY)
                     "${FRAMEFORGE_ORT_ROOT}/${ORT_NOTICE}" "$<TARGET_FILE_DIR:FrameForge>/${ORT_NOTICE}")
         endif()
     endforeach()
+    # A tiny CPU smoke test validates the downloaded model and output tensor
+    # without requiring an NVIDIA GPU on CI runners.
+    add_executable(FrameForgeInferenceSmokeTest
+        src/FrameInterpolationSmokeTest.cpp
+        src/FrameInterpolation.cpp
+    )
+    target_compile_features(FrameForgeInferenceSmokeTest PRIVATE cxx_std_20)
+    target_compile_definitions(FrameForgeInferenceSmokeTest PRIVATE FRAMEFORGE_WITH_ONNXRUNTIME=1 UNICODE _UNICODE NOMINMAX)
+    target_include_directories(FrameForgeInferenceSmokeTest PRIVATE "${ORT_INCLUDE_DIR}" "${ORT_INCLUDE_DIR}/onnxruntime")
+    target_link_libraries(FrameForgeInferenceSmokeTest PRIVATE "${ORT_LIBRARY}")
+    if(ORT_RUNTIME_DLLS)
+        add_custom_command(TARGET FrameForgeInferenceSmokeTest POST_BUILD
+            COMMAND ${CMAKE_COMMAND} -E copy_if_different
+                ${ORT_RUNTIME_DLLS} $<TARGET_FILE_DIR:FrameForgeInferenceSmokeTest>)
+    endif()
     message(STATUS "FrameForge: ONNX Runtime found; RIFE CUDA inference enabled")
 else()
     message(WARNING "ONNX Runtime GPU package not found. FrameForge will build in capture-only mode. Run Setup-AI.ps1 and reconfigure.")
