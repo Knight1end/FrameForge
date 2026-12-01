@@ -28,7 +28,7 @@ public:
     bool GetLatestFrame(CaptureFrame& frame);
     // Returns an AddRef'd GPU-resident BGRA8 texture for a downstream D3D11/CUDA backend.
     // The caller must Release() it. Returns false when no compatible frame is available.
-    bool GetLatestGpuTexture(ID3D11Texture2D** texture);
+    bool GetLatestGpuTexture(ID3D11Texture2D** texture, std::uint64_t* sequence = nullptr);
     std::wstring GetError();
 
 private:
@@ -40,6 +40,7 @@ private:
     std::mutex errorMutex_;
     CaptureFrame latestFrame_;
     ID3D11Texture2D* latestGpuFrame_ = nullptr;
+    std::uint64_t latestGpuSequence_ = 0;
     std::uint64_t nextSequence_ = 0;
     std::wstring error_;
 };
