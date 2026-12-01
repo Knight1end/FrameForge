@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.24)
-project(FrameForge VERSION 0.1.0 LANGUAGES CXX)
+project(FrameForge VERSION 0.2.0 LANGUAGES CXX)
 
 if(NOT WIN32)
     message(FATAL_ERROR "FrameForge currently targets Windows 10/11 only.")
@@ -10,8 +10,10 @@ add_executable(FrameForge WIN32
     src/CrashLog.cpp
     src/GameWindow.h
     src/GameWindow.cpp
+    src/Capture.h
+    src/Capture.cpp
 )
 
 target_compile_features(FrameForge PRIVATE cxx_std_20)
 target_compile_definitions(FrameForge PRIVATE UNICODE _UNICODE WIN32_LEAN_AND_MEAN NOMINMAX)
-target_link_libraries(FrameForge PRIVATE user32 gdi32 dwmapi)
+target_link_libraries(FrameForge PRIVATE user32 gdi32 dwmapi d3d11 dxgi)
