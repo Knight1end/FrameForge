@@ -1,6 +1,7 @@
 $ErrorActionPreference = "Stop"
 $root = $PSScriptRoot
 $ortVersion = "1.26.0"
+$modelSha256 = "76e4cef9ab42fa7dd4e8f6e4aba47462051e3faa969e4bca6479784fbab0ac6f"
 $ortDir = Join-Path $root "onnxruntime-gpu"
 $modelDir = Join-Path $root "models"
 New-Item -ItemType Directory -Force -Path $modelDir | Out-Null
@@ -35,8 +36,11 @@ if (-not (Test-Path $ortHeader)) {
     Write-Host "Downloading ONNX Runtime $ortVersion GPU package..."
     Invoke-WebRequest -Uri $url -OutFile $zip
     if (Test-Path $ortDir) { Remove-Item -Recurse -Force $ortDir }
-    Expand-Archive -Path $zip -DestinationPath (Join-Path $env:TEMP "ff-ort-extract") -Force
-    $extracted = Get-ChildItem (Join-Path $env:TEMP "ff-ort-extract") -Directory | Select-Object -First 1
+    $extractDir = Join-Path $env:TEMP "ff-ort-extract"
+    if (Test-Path $extractDir) { Remove-Item -Recurse -Force $extractDir }
+    New-Item -ItemType Directory -Force -Path $extractDir | Out-Null
+    Expand-Archive -Path $zip -DestinationPath $extractDir -Force
+    $extracted = Get-ChildItem $extractDir -Directory | Select-Object -First 1
     if (-not $extracted) { throw "ONNX Runtime archive did not contain an expected folder." }
     Move-Item $extracted.FullName $ortDir
     Remove-Item $zip -Force
@@ -47,7 +51,7 @@ $env:ORT_ROOT = $ortDir
 Write-Host "ONNX Runtime installed to $ortDir" -ForegroundColor Green
 
 $model = Join-Path $modelDir "rife49.onnx"
-if (-not (Test-Path $model) -or (Get-FileHash $model -Algorithm SHA256).Hash.ToLowerInvariant() -ne "$sha") {
+if (-not (Test-Path $model) -or (Get-FileHash $model -Algorithm SHA256).Hash.ToLowerInvariant() -ne "$modelSha256") {
     Write-Host "Downloading RIFE 4.9 ONNX model (21.5 MB)..."
     Invoke-WebRequest -Uri "https://huggingface.co/edgetools/rife/resolve/main/rife49.onnx" -OutFile "$model"
 }
