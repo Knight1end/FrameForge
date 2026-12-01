@@ -213,11 +213,11 @@ void PaintPreview(HDC dc) {
     if (saved != 0)
         RestoreDC(dc, saved);
 
+    const std::wstring previewMode = g_generatedFrame.bgra.empty()
+        ? std::wstring(L"  |  Capture preview")
+        : std::wstring(L"  |  RIFE midpoint  |  ") + std::to_wstring(g_inferenceMs) + L" ms inference";
     const std::wstring size = std::to_wstring(previewFrame.width) + L" x " +
-        std::to_wstring(previewFrame.height) +
-        (g_generatedFrame.bgra.empty()
-            ? L"  |  Capture preview"
-            : L"  |  RIFE midpoint  |  " + std::to_wstring(g_inferenceMs) + L" ms inference");
+        std::to_wstring(previewFrame.height) + previewMode;
     TextOutW(dc, 488, 602, size.c_str(), static_cast<int>(size.size()));
 }
 
