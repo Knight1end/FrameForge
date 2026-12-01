@@ -8,7 +8,7 @@ public:
     bool Initialize();
     void SetTarget(HWND target);
     void Toggle();
-    void Update(float captureFps, float generatedFps, bool aiReady);
+    void Update(float captureFps, float generatedFps, float captureAgeMs, bool aiReady);
     void Shutdown();
     bool IsEnabled() const { return enabled_; }
 
@@ -23,6 +23,7 @@ private:
     bool enabled_ = true;
     float captureFps_ = 0.0f;
     float generatedFps_ = 0.0f;
+    float captureAgeMs_ = 0.0f;
     bool aiReady_ = false;
     std::array<float, 60> captureHistory_{};
     std::array<float, 60> generatedHistory_{};
