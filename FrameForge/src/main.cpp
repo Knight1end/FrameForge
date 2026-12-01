@@ -333,6 +333,27 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT message, WPARAM wParam, LPARAM lPara
             return 0;
         }
         break;
+    case WM_CTLCOLORSTATIC: {
+        HDC controlDc = reinterpret_cast<HDC>(wParam);
+        SetTextColor(controlDc, RGB(190, 201, 218));
+        SetBkColor(controlDc, RGB(23, 27, 35));
+        static HBRUSH staticBrush = CreateSolidBrush(RGB(23, 27, 35));
+        return reinterpret_cast<LRESULT>(staticBrush);
+    }
+    case WM_CTLCOLORLISTBOX: {
+        HDC controlDc = reinterpret_cast<HDC>(wParam);
+        SetTextColor(controlDc, RGB(222, 230, 241));
+        SetBkColor(controlDc, RGB(29, 34, 44));
+        static HBRUSH listBrush = CreateSolidBrush(RGB(29, 34, 44));
+        return reinterpret_cast<LRESULT>(listBrush);
+    }
+    case WM_CTLCOLORBTN: {
+        HDC controlDc = reinterpret_cast<HDC>(wParam);
+        SetTextColor(controlDc, RGB(225, 233, 244));
+        SetBkColor(controlDc, RGB(40, 48, 61));
+        static HBRUSH buttonBrush = CreateSolidBrush(RGB(40, 48, 61));
+        return reinterpret_cast<LRESULT>(buttonBrush);
+    }
     case WM_ERASEBKGND:
         // The entire client area is painted from an off-screen buffer in WM_PAINT.
         // Suppressing the separate erase prevents visible flashes between frames.
