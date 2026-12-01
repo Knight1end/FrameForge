@@ -26,7 +26,7 @@ bool FrameInterpolationEngine::Start(const std::wstring& modelPath, bool require
 #else
     try {
         if (!std::filesystem::exists(modelPath)) {
-            error = L"RIFE model not found: " + modelPath + L". Run Setup-FrameForge.ps1.";
+            error = L"RIFE model not found: " + modelPath + L". Run Setup-AI.bat.";
             std::lock_guard lock(mutex_); status_ = error; return false;
         }
         env_ = std::make_unique<Ort::Env>(ORT_LOGGING_LEVEL_WARNING, "FrameForge-RIFE");
@@ -54,8 +54,8 @@ bool FrameInterpolationEngine::Start(const std::wstring& modelPath, bool require
                     throw std::runtime_error("RIFE image inputs must have NCHW shape [1,3,H,W].");
                 if (name.get()=="img0") img0=true; else img1=true;
             } else if (name.get()=="timestep") {
-                if (shape.size()!=1 && shape.size()!=4)
-                    throw std::runtime_error("RIFE timestep input must be rank 1 or rank 4.");
+                if (shape.size()!=1)
+                    throw std::runtime_error("RIFE v4.9 timestep input must be rank 1.");
                 timestep=true;
             }
         }
