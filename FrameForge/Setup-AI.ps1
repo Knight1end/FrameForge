@@ -1,0 +1,45 @@
+$ErrorActionPreference = "Stop"
+$root = $PSScriptRoot
+$ortVersion = "1.28.3"
+$ortDir = Join-Path $root "onnxruntime-gpu"
+$modelDir = Join-Path $root "models"
+New-Item -ItemType Directory -Force -Path $modelDir | Out-Null
+
+Write-Host "FrameForge AI dependency setup" -ForegroundColor Cyan
+Write-Host "Downloads ONNX Runtime CUDA and the MIT-licensed RIFE 4.9 ONNX model."
+Write-Host "CUDA Toolkit 13.x and cuDNN 9.x must already be installed."
+
+$ortHeader = Join-Path $ortDir "include\onnxruntime_cxx_api.h"
+if (-not (Test-Path $ortHeader)) {
+    $zip = Join-Path $env:TEMP "onnxruntime-win-x64-gpu-$ortVersion.zip"
+    $url = "https://github.com/microsoft/onnxruntime/releases/download/v$ortVersion/onnxruntime-win-x64-gpu-$ortVersion.zip"
+    Write-Host "Downloading ONNX Runtime $ortVersion GPU package..."
+    Invoke-WebRequest -Uri $url -OutFile $zip
+    if (Test-Path $ortDir) { Remove-Item -Recurse -Force $ortDir }
+    Expand-Archive -Path $zip -DestinationPath (Join-Path $env:TEMP "ff-ort-extract") -Force
+    $extracted = Get-ChildItem (Join-Path $env:TEMP "ff-ort-extract") -Directory | Select-Object -First 1
+    if (-not $extracted) { throw "ONNX Runtime archive did not contain an expected folder." }
+    Move-Item $extracted.FullName $ortDir
+    Remove-Item $zip -Force
+}
+if (-not (Test-Path $ortHeader)) { throw "ONNX Runtime headers were not found after extraction." }
+$env:ORT_ROOT = $ortDir
+[Environment]::SetEnvironmentVariable("ORT_ROOT", $ortDir, "User")
+Write-Host "ONNX Runtime installed to $ortDir" -ForegroundColor Green
+
+$model = Join-Path $modelDir "rife49.onnx"
+if (-not (Test-Path $model) -or (Get-FileHash $model -Algorithm SHA256).Hash.ToLowerInvariant() -ne "$sha") {
+    Write-Host "Downloading RIFE 4.9 ONNX model (21.5 MB)..."
+    Invoke-WebRequest -Uri "https://huggingface.co/edgetools/rife/resolve/main/rife49.onnx" -OutFile "$model"
+}
+$actual = (Get-FileHash $model -Algorithm SHA256).Hash.ToLowerInvariant()
+if ($actual -ne "$sha") {
+    Remove-Item $model -Force
+    throw "RIFE model SHA-256 mismatch. Expected $sha but received $actual"
+}
+Write-Host "RIFE model verified (SHA-256 $sha)." -ForegroundColor Green
+Write-Host ""
+Write-Host "Next: ensure CUDA 13.x and cuDNN 9.x DLLs are available on PATH."
+Write-Host "Then rebuild: cmake -S . -B build -A x64 ; cmake --build build --config Release"
+Write-Host "The CUDA provider will not silently fall back to CPU."
+Read-Host "Press Enter to close"
