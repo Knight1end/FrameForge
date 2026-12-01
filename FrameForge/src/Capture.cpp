@@ -227,6 +227,11 @@ void CaptureSession::Run(HWND targetWindow) {
             // published per acquired frame so a consumer holding the previous texture
             // can never race with the capture thread overwriting it.
             ID3D11Texture2D* gpuCrop = nullptr;
+            {
+                std::lock_guard lock(frameMutex_);
+                SafeRelease(latestGpuFrame_);
+                latestGpuSequence_ = 0;
+            }
             if (desc.Format == DXGI_FORMAT_B8G8R8A8_UNORM) {
                 D3D11_TEXTURE2D_DESC gpuDesc{};
                 gpuDesc.Width = static_cast<UINT>(right - left);
@@ -250,10 +255,6 @@ void CaptureSession::Run(HWND targetWindow) {
                     latestGpuFrame_->AddRef();
                     latestGpuSequence_ = frameSequence;
                 }
-            } else {
-                std::lock_guard lock(frameMutex_);
-                SafeRelease(latestGpuFrame_);
-                latestGpuSequence_ = 0;
             }
             SafeRelease(gpuCrop);
 
