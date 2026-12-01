@@ -1,9 +1,10 @@
 #include <windows.h>
+#include <algorithm>
 #include <string>
 #include <vector>
-#include <memory>
 #include "GameWindow.h"
 #include "CrashLog.h"
+#include "Capture.h"
 
 namespace {
 constexpr int ID_REFRESH = 1001;
@@ -11,9 +12,12 @@ constexpr int ID_WINDOWS = 1002;
 constexpr int ID_START = 1003;
 constexpr int ID_STOP = 1004;
 constexpr int ID_STATUS = 1005;
+constexpr UINT_PTR TIMER_CAPTURE = 1;
 
-HWND g_list{}, g_status{}, g_start{}, g_stop{};
+HWND g_list{}, g_status{}, g_start{}, g_stop{}, g_main{};
 std::vector<GameWindow> g_windows;
+CaptureSession g_capture;
+CaptureFrame g_frame;
 bool g_running = false;
 
 void SetStatus(const std::wstring& text) {
@@ -35,18 +39,85 @@ void RefreshWindows() {
         SetStatus(std::to_wstring(g_windows.size()) + L" windows detected. Select a game.");
 }
 
-void SetRunning(bool running) {
-    g_running = running;
-    EnableWindow(g_start, !running);
-    EnableWindow(g_stop, running);
-    SetStatus(running
-        ? L"Prototype only: capture/interpolation engine is not implemented yet."
-        : L"Stopped. Select a window to prepare the next stage.");
+void StopCapture() {
+    KillTimer(g_main, TIMER_CAPTURE);
+    g_capture.Stop();
+    g_running = false;
+    g_frame = {};
+    EnableWindow(g_start, TRUE);
+    EnableWindow(g_stop, FALSE);
+    InvalidateRect(g_main, nullptr, FALSE);
+}
+
+void StartCapture() {
+    const LRESULT selected = SendMessageW(g_list, LB_GETCURSEL, 0, 0);
+    if (selected == LB_ERR || static_cast<size_t>(selected) >= g_windows.size()) {
+        SetStatus(L"Select a game window first.");
+        return;
+    }
+
+    const HWND target = g_windows[static_cast<size_t>(selected)].hwnd;
+    if (!g_capture.Start(target)) {
+        SetStatus(g_capture.GetError());
+        return;
+    }
+
+    g_running = true;
+    EnableWindow(g_start, FALSE);
+    EnableWindow(g_stop, TRUE);
+    SetStatus(L"Starting desktop capture. Keep the game visible and unobstructed.");
+    SetTimer(g_main, TIMER_CAPTURE, 33, nullptr);
+}
+
+void PaintPreview(HDC dc) {
+    RECT area{ 488, 88, 1060, 590 };
+    HBRUSH background = CreateSolidBrush(RGB(22, 25, 31));
+    FillRect(dc, &area, background);
+    DeleteObject(background);
+    FrameRect(dc, &area, static_cast<HBRUSH>(GetStockObject(GRAY_BRUSH)));
+
+    SetBkMode(dc, TRANSPARENT);
+    SetTextColor(dc, RGB(225, 230, 238));
+
+    if (g_frame.bgra.empty()) {
+        const wchar_t* message = L"Live capture preview";
+        TextOutW(dc, 510, 112, message, lstrlenW(message));
+        const wchar_t* detail = L"Select a game window and press Start.";
+        TextOutW(dc, 510, 140, detail, lstrlenW(detail));
+        return;
+    }
+
+    BITMAPINFO info{};
+    info.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
+    info.bmiHeader.biWidth = g_frame.width;
+    info.bmiHeader.biHeight = -g_frame.height;
+    info.bmiHeader.biPlanes = 1;
+    info.bmiHeader.biBitCount = 32;
+    info.bmiHeader.biCompression = BI_RGB;
+
+    const int destWidth = area.right - area.left - 20;
+    const int destHeight = area.bottom - area.top - 20;
+    const double scale = (std::min)(
+        static_cast<double>(destWidth) / g_frame.width,
+        static_cast<double>(destHeight) / g_frame.height);
+    const int width = static_cast<int>(g_frame.width * scale);
+    const int height = static_cast<int>(g_frame.height * scale);
+    const int x = area.left + (area.right - area.left - width) / 2;
+    const int y = area.top + (area.bottom - area.top - height) / 2;
+
+    StretchDIBits(dc, x, y, width, height, 0, 0,
+        g_frame.width, g_frame.height, g_frame.bgra.data(),
+        &info, DIB_RGB_COLORS, SRCCOPY);
+
+    const std::wstring size = std::to_wstring(g_frame.width) + L" x " +
+        std::to_wstring(g_frame.height) + L"  |  Desktop capture preview";
+    TextOutW(dc, 488, 602, size.c_str(), static_cast<int>(size.size()));
 }
 
 LRESULT CALLBACK WindowProc(HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam) {
     switch (message) {
     case WM_CREATE: {
+        g_main = hwnd;
         HFONT font = static_cast<HFONT>(GetStockObject(DEFAULT_GUI_FONT));
         auto make = [&](const wchar_t* cls, const wchar_t* text, DWORD style,
                         int x, int y, int w, int h, int id) {
@@ -58,15 +129,15 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT message, WPARAM wParam, LPARAM lPara
         };
 
         make(L"STATIC", L"FRAMEFORGE", SS_LEFT, 24, 18, 360, 34, 0);
-        make(L"STATIC", L"Game window selection  |  Windows prototype", SS_LEFT,
-             24, 52, 520, 22, 0);
+        make(L"STATIC", L"Window capture prototype  |  DirectX 11", SS_LEFT,
+             24, 52, 420, 22, 0);
         make(L"STATIC", L"Detected windows", SS_LEFT, 24, 92, 250, 22, 0);
         g_list = make(L"LISTBOX", L"", LBS_NOTIFY | WS_VSCROLL | WS_BORDER,
-                      24, 118, 552, 230, ID_WINDOWS);
-        make(L"BUTTON", L"Refresh", BS_PUSHBUTTON, 24, 364, 112, 34, ID_REFRESH);
-        g_start = make(L"BUTTON", L"Start", BS_PUSHBUTTON, 148, 364, 112, 34, ID_START);
-        g_stop = make(L"BUTTON", L"Stop", BS_PUSHBUTTON, 272, 364, 112, 34, ID_STOP);
-        g_status = make(L"STATIC", L"Starting...", SS_LEFT, 24, 416, 552, 42, ID_STATUS);
+                      24, 118, 432, 472, ID_WINDOWS);
+        make(L"BUTTON", L"Refresh", BS_PUSHBUTTON, 24, 610, 112, 34, ID_REFRESH);
+        g_start = make(L"BUTTON", L"Start capture", BS_PUSHBUTTON, 148, 610, 132, 34, ID_START);
+        g_stop = make(L"BUTTON", L"Stop", BS_PUSHBUTTON, 292, 610, 112, 34, ID_STOP);
+        g_status = make(L"STATIC", L"Starting...", SS_LEFT, 24, 664, 1036, 32, ID_STATUS);
         EnableWindow(g_stop, FALSE);
         RefreshWindows();
         return 0;
@@ -76,23 +147,39 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT message, WPARAM wParam, LPARAM lPara
         case ID_REFRESH:
             RefreshWindows();
             return 0;
-        case ID_START: {
-            const LRESULT selected = SendMessageW(g_list, LB_GETCURSEL, 0, 0);
-            if (selected == LB_ERR || static_cast<size_t>(selected) >= g_windows.size()) {
-                SetStatus(L"Select a game window first.");
-                return 0;
-            }
-            const auto& game = g_windows[static_cast<size_t>(selected)];
-            SetStatus(L"Selected: " + game.title +
-                L". Capture and frame interpolation are the next development milestone.");
+        case ID_START:
+            StartCapture();
             return 0;
-        }
         case ID_STOP:
-            SetRunning(false);
+            StopCapture();
+            SetStatus(L"Capture stopped.");
             return 0;
         }
         break;
+    case WM_TIMER:
+        if (wParam == TIMER_CAPTURE && g_running) {
+            CaptureFrame next;
+            if (g_capture.GetLatestFrame(next)) {
+                g_frame = std::move(next);
+                InvalidateRect(hwnd, nullptr, FALSE);
+            }
+            const std::wstring error = g_capture.GetError();
+            if (!error.empty()) {
+                StopCapture();
+                SetStatus(error);
+            }
+            return 0;
+        }
+        break;
+    case WM_PAINT: {
+        PAINTSTRUCT ps{};
+        HDC dc = BeginPaint(hwnd, &ps);
+        PaintPreview(dc);
+        EndPaint(hwnd, &ps);
+        return 0;
+    }
     case WM_DESTROY:
+        StopCapture();
         PostQuitMessage(0);
         return 0;
     }
@@ -115,7 +202,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int showCommand) {
 
     HWND hwnd = CreateWindowExW(0, CLASS_NAME, L"FrameForge - Frame Generation",
         WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX,
-        CW_USEDEFAULT, CW_USEDEFAULT, 620, 520, nullptr, nullptr, instance, nullptr);
+        CW_USEDEFAULT, CW_USEDEFAULT, 1100, 760, nullptr, nullptr, instance, nullptr);
     if (!hwnd) return 1;
 
     ShowWindow(hwnd, showCommand);
