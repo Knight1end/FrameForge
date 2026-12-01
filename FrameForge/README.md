@@ -39,7 +39,7 @@ For this machine:
 - GPU: GeForce RTX 3060 Ti (Ampere, CUDA-capable).
 - CUDA Toolkit: the user is installing CUDA 13.5.
 - ONNX Runtime GPU packages from version 1.27 onward are built for CUDA 13.0 by default and require CUDA 13.0 or newer plus cuDNN 9.x. CUDA 13.5 satisfies the CUDA-version floor; the matching cuDNN 9 runtime is still required.
-- The official ONNX Runtime compatibility table lists CUDA 13.0 builds for versions 1.27–1.30 and NuGet GPU packages.
+- The CUDA 13 archive naming is distinct from the CUDA 12 default GPU archive; Setup-AI.ps1 selects the explicit `gpu_cuda13` package.
 
 The capture side exposes both the AddRef'd BGRA8 GPU texture and its exact owning D3D11 device through `CaptureSession::GetLatestGpuTexture()`. This matters because a CUDA/D3D11 interop consumer must use the device that owns the captured texture, rather than silently creating a separate D3D11 device.
 
