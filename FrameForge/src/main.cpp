@@ -28,6 +28,7 @@ std::uint64_t g_lastFrameSequence = 0;
 std::uint64_t g_framesInWindow = 0;
 std::chrono::steady_clock::time_point g_fpsWindowStart{};
 float g_captureFps = 0.0f;
+float g_captureAgeMs = 0.0f;
 
 void SetStatus(const std::wstring& text) {
     SetWindowTextW(g_status, text.c_str());
@@ -57,7 +58,8 @@ void StopCapture() {
     g_lastFrameSequence = 0;
     g_framesInWindow = 0;
     g_captureFps = 0.0f;
-    g_overlay.Update(0.0f, 0.0f, false);
+    g_captureAgeMs = 0.0f;
+    g_overlay.Update(0.0f, 0.0f, 0.0f, false);
     EnableWindow(g_start, TRUE);
     EnableWindow(g_stop, FALSE);
     InvalidateRect(g_main, nullptr, FALSE);
@@ -81,6 +83,7 @@ void StartCapture() {
     g_lastFrameSequence = 0;
     g_framesInWindow = 0;
     g_captureFps = 0.0f;
+    g_captureAgeMs = 0.0f;
     g_fpsWindowStart = std::chrono::steady_clock::now();
     EnableWindow(g_start, FALSE);
     EnableWindow(g_stop, TRUE);
@@ -213,9 +216,19 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT message, WPARAM wParam, LPARAM lPara
                 g_framesInWindow = 0;
                 g_fpsWindowStart = now;
             }
+            // Age is measured from completion of the CPU preview copy to this UI
+            // tick. It is capture-to-UI latency, not game-to-display latency.
+            if (g_frame.captureTimestampNs != 0) {
+                const auto nowNs = static_cast<std::uint64_t>(
+                    std::chrono::duration_cast<std::chrono::nanoseconds>(
+                        std::chrono::steady_clock::now().time_since_epoch()).count());
+                g_captureAgeMs = nowNs >= g_frame.captureTimestampNs
+                    ? static_cast<float>(nowNs - g_frame.captureTimestampNs) / 1000000.0f
+                    : 0.0f;
+            }
             // Generated FPS intentionally remains unavailable until a real inference
             // backend is connected. Never count copied or repeated capture frames as AI output.
-            g_overlay.Update(g_captureFps, 0.0f, false);
+            g_overlay.Update(g_captureFps, 0.0f, g_captureAgeMs, false);
             const std::wstring error = g_capture.GetError();
             if (!error.empty()) {
                 StopCapture();
