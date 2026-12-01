@@ -1,0 +1,47 @@
+#pragma once
+#include "Capture.h"
+#include <atomic>
+#include <condition_variable>
+#include <cstdint>
+#include <mutex>
+#include <string>
+#include <thread>
+
+#ifdef FRAMEFORGE_WITH_ONNXRUNTIME
+#include <onnxruntime_cxx_api.h>
+#endif
+
+class FrameInterpolationEngine {
+public:
+    FrameInterpolationEngine() = default;
+    ~FrameInterpolationEngine();
+    FrameInterpolationEngine(const FrameInterpolationEngine&) = delete;
+    FrameInterpolationEngine& operator=(const FrameInterpolationEngine&) = delete;
+
+    bool Start(const std::wstring& modelPath, bool requireCuda, std::wstring& error);
+    void Stop();
+    void Submit(const CaptureFrame& frame);
+    bool GetLatestFrame(CaptureFrame& frame, float& inferenceMs);
+    bool IsReady() const { return ready_.load(); }
+    std::wstring GetStatus();
+
+private:
+    void Worker();
+#ifdef FRAMEFORGE_WITH_ONNXRUNTIME
+    bool RunRife(const CaptureFrame& first, const CaptureFrame& second,
+                 CaptureFrame& output, float& elapsedMs, std::wstring& error);
+    std::unique_ptr<Ort::Session> session_;
+    std::unique_ptr<Ort::Env> env_;
+#endif
+    std::atomic<bool> running_{false};
+    std::atomic<bool> ready_{false};
+    std::thread worker_;
+    mutable std::mutex mutex_;
+    std::condition_variable cv_;
+    CaptureFrame pending_;
+    CaptureFrame previous_;
+    CaptureFrame latestOutput_;
+    std::uint64_t outputSequence_ = 0;
+    float latestInferenceMs_ = 0.0f;
+    std::wstring status_;
+};
