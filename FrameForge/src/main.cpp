@@ -31,6 +31,7 @@ PerformanceOverlay g_overlay;
 std::uint64_t g_lastFrameSequence = 0;
 std::uint64_t g_framesInWindow = 0;
 std::uint64_t g_generatedFramesInWindow = 0;
+std::uint64_t g_lastGeneratedSequence = 0;
 std::chrono::steady_clock::time_point g_fpsWindowStart{};
 std::chrono::steady_clock::time_point g_controllerChordStart{};
 bool g_controllerChordLatched = false;
@@ -71,6 +72,7 @@ void StopCapture() {
     g_lastFrameSequence = 0;
     g_framesInWindow = 0;
     g_generatedFramesInWindow = 0;
+    g_lastGeneratedSequence = 0;
     g_captureFps = 0.0f;
     g_generatedFps = 0.0f;
     g_inferenceMs = 0.0f;
@@ -108,6 +110,7 @@ void StartCapture() {
     g_lastFrameSequence = 0;
     g_framesInWindow = 0;
     g_generatedFramesInWindow = 0;
+    g_lastGeneratedSequence = 0;
     g_captureFps = 0.0f;
     g_generatedFps = 0.0f;
     g_inferenceMs = 0.0f;
@@ -282,7 +285,9 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT message, WPARAM wParam, LPARAM lPara
             if (g_aiReady && g_interpolator.GetLatestFrame(generated, inferenceMs)) {
                 g_generatedFrame = std::move(generated);
                 g_inferenceMs = inferenceMs;
-                ++g_generatedFramesInWindow;
+                if (generated.sequence > g_lastGeneratedSequence)
+                    g_generatedFramesInWindow += generated.sequence - g_lastGeneratedSequence;
+                g_lastGeneratedSequence = generated.sequence;
                 InvalidateRect(hwnd, nullptr, FALSE);
             }
             const auto now = std::chrono::steady_clock::now();
