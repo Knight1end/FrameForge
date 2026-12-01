@@ -8,9 +8,6 @@
 #include <string>
 #include <vector>
 
-#ifdef FRAMEFORGE_WITH_ONNXRUNTIME
-#endif
-
 FrameInterpolationEngine::~FrameInterpolationEngine() { Stop(); }
 
 bool FrameInterpolationEngine::Start(const std::wstring& modelPath, bool requireCuda,
