@@ -33,7 +33,7 @@ find_path(ORT_INCLUDE_DIR onnxruntime_cxx_api.h
 find_library(ORT_LIBRARY onnxruntime
     PATHS "${FRAMEFORGE_ORT_ROOT}/lib" NO_DEFAULT_PATH)
 if(ORT_INCLUDE_DIR AND ORT_LIBRARY)
-    target_include_directories(FrameForge PRIVATE "${ORT_INCLUDE_DIR}")
+    target_include_directories(FrameForge PRIVATE "${ORT_INCLUDE_DIR}" "${ORT_INCLUDE_DIR}/onnxruntime")
     target_link_libraries(FrameForge PRIVATE "${ORT_LIBRARY}")
     target_compile_definitions(FrameForge PRIVATE FRAMEFORGE_WITH_ONNXRUNTIME=1)
     file(GLOB ORT_RUNTIME_DLLS "${FRAMEFORGE_ORT_ROOT}/lib/*.dll")
