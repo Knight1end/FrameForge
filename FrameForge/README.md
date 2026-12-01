@@ -26,7 +26,7 @@ This is the first capture milestone, not a finished frame-generation product:
 - Other windows, overlays, or the cursor may appear over the game in the preview.
 - Keep the game visible and preferably windowed or borderless. Minimized windows cannot be expected to capture correctly.
 - Fullscreen-exclusive compatibility is not guaranteed.
-- The UI preview still uses a CPU readback from a full-monitor staging texture. A separate AddRef'd GPU-resident BGRA8 client-area crop is exposed by `CaptureSession::GetLatestGpuTexture()`. This is not GPU-only capture: the GPU crop is currently allocated per frame and the CPU preview path remains active.
+- The UI preview still uses a CPU readback, but the staging surface is now cropped on the GPU to the selected client area before mapping; it no longer reads back the full monitor. A separate AddRef'd GPU-resident BGRA8 client-area crop is exposed by `CaptureSession::GetLatestGpuTexture()`. This is not GPU-only capture: the GPU crop is currently allocated per frame and the CPU preview path remains active.
 - **AI interpolation is not connected yet.** The generated-FPS field deliberately shows `--` instead of inventing a value. The GPU texture handoff currently supports BGRA8 desktop-duplication frames; RGBA8/RGB10A2 remain available to the CPU preview but do not produce a GPU inference texture.
 - No generated frames are displayed or inserted into the game's presentation path.
 
@@ -72,7 +72,7 @@ build\\Release\\FrameForge.exe
 ```
 
 ## Remaining engineering milestones
-1. Replace per-frame GPU texture allocation with a safe reusable/ring-buffered GPU surface strategy and remove the full-frame CPU readback from the normal inference path.
+1. Replace per-frame GPU texture allocation with a safe reusable/ring-buffered GPU surface strategy and remove the remaining CPU readback from the normal inference path. The preview currently reads back only the cropped game client area.
 2. Add a Windows Graphics Capture backend for isolated window capture; DXGI Desktop Duplication remains a monitor-crop fallback and can include occluding windows/cursor.
 3. Integrate ONNX Runtime CUDA Execution Provider, validate provider/device availability, and ship or download a legally redistributable compatible interpolation model.
 4. Validate model input/output names, ranks, dimensions, tensor types, color layout, normalization, and dynamic/fixed resolution handling before enabling inference.
