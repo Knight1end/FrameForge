@@ -26,20 +26,25 @@ This is the first capture milestone, not a finished frame-generation product:
 - No generated frames are displayed or inserted into the game's presentation path.
 
 ## Inference dependency decision: no TensorRT requirement
-The initial setup plan expected the NVIDIA TensorRT SDK. Its gated download process is an unnecessary blocker for the Windows 10 target, so TensorRT is no longer a required dependency.
 
-The selected no-TensorRT investigation path is **ONNX Runtime with the DirectML execution provider**:
-- It supports Windows 10 1903 and later and DirectX 12-capable GPUs, including NVIDIA GPUs.
-- It does not require the TensorRT SDK, CUDA Toolkit, or cuDNN to run inference.
-- DirectML is in Microsoft's sustained-engineering/maintenance mode. It remains supported, but Microsoft recommends Windows ML for newer Windows releases.
-- The current project has **not integrated ONNX Runtime or DirectML yet**. A D3D11-to-inference resource bridge, model compatibility work, and GPU performance validation are still required.
+TensorRT is no longer a required dependency. The selected NVIDIA path is **ONNX Runtime CUDA Execution Provider**, which uses CUDA and cuDNN without requiring the TensorRT SDK or its gated download approval.
 
-CUDA Toolkit 13.5 is optional for the current capture build and may be useful for future CUDA-specific processing. It is not a substitute for ONNX Runtime, and installing it does not by itself enable AI inference.
+For this machine:
+- GPU: GeForce RTX 3060 Ti (Ampere, CUDA-capable).
+- CUDA Toolkit: the user is installing CUDA 13.5.
+- ONNX Runtime GPU packages from version 1.27 onward are built for CUDA 13.0 by default and require CUDA 13.0 or newer plus cuDNN 9.x. CUDA 13.5 satisfies the CUDA-version floor; the matching cuDNN 9 runtime is still required.
+- The official ONNX Runtime compatibility table lists CUDA 13.0 builds for versions 1.27–1.30 and NuGet GPU packages.
+
+The capture side now exposes both the AddRef'd BGRA8 GPU texture and its exact owning D3D11 device through `CaptureSession::GetLatestGpuTexture()`. This matters because a CUDA/D3D11 interop consumer must use the device that owns the captured texture, rather than silently creating a separate D3D11 device.
+
+**Important:** ONNX Runtime CUDA, cuDNN, model loading, preprocessing, interpolation, and generated-frame presentation have **not** been integrated yet. The current program remains a capture/overlay prototype. The next engineering work is to connect D3D11 capture to CUDA safely, run a verified two-frame ONNX interpolation model through ONNX Runtime, and present only successfully generated output.
+
+DirectML is retained as a fallback option because it supports DirectX 12 GPUs on Windows 10 1903+, including NVIDIA GTX 600-series and newer. It avoids CUDA/cuDNN installation, but its execution provider uses D3D12 and has different resource-interoperability requirements. DirectML is in sustained engineering; Microsoft points new Windows deployments toward WinML.
 
 Official references:
-- ONNX Runtime C++ packages: https://onnxruntime.ai/docs/get-started/with-cpp.html
-- DirectML execution provider: https://onnxruntime.ai/docs/execution-providers/DirectML-ExecutionProvider.html
-- ONNX Runtime installation and CUDA compatibility: https://onnxruntime.ai/docs/install/
+- ONNX Runtime CUDA provider and CUDA/cuDNN compatibility: https://onnxruntime.ai/docs/execution-providers/CUDA-ExecutionProvider.html
+- ONNX Runtime GPU NuGet package: https://www.nuget.org/packages/Microsoft.ML.OnnxRuntime.Gpu
+- ONNX Runtime DirectML provider: https://onnxruntime.ai/docs/execution-providers/DirectML-ExecutionProvider.html
 
 ## Build on Windows 10/11
 
