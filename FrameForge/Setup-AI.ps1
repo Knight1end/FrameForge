@@ -32,7 +32,7 @@ if (-not $cudaBin) { Write-Warning "CUDA_PATH/bin was not found. Install CUDA To
 if (-not $cudnnBin) { Write-Warning "cuDNN 9 DLL cudnn64_9.dll was not found. Install cuDNN 9 and set CUDNN_ROOT." }
 
 $ortHeader = Join-Path $ortDir "include\onnxruntime_cxx_api.h"
-if (-not (Test-Path $ortHeader)) {
+if (-not (Test-Path $ortHeader) -or -not (Test-Path (Join-Path $ortDir "lib\onnxruntime_providers_cuda.dll"))) {
     $zip = Join-Path $env:TEMP "onnxruntime-win-x64-gpu_cuda13-$ortVersion.zip"
     $url = "https://github.com/microsoft/onnxruntime/releases/download/v$ortVersion/onnxruntime-win-x64-gpu_cuda13-$ortVersion.zip"
     Write-Host "Downloading ONNX Runtime $ortVersion GPU package..."
@@ -47,7 +47,7 @@ if (-not (Test-Path $ortHeader)) {
     Move-Item $extracted.FullName $ortDir
     Remove-Item $zip -Force
 }
-if (-not (Test-Path $ortHeader)) { throw "ONNX Runtime headers were not found after extraction." }
+if (-not (Test-Path $ortHeader) -or -not (Test-Path (Join-Path $ortDir "lib\onnxruntime.lib")) -or -not (Test-Path (Join-Path $ortDir "lib\onnxruntime_providers_cuda.dll"))) { throw "ONNX Runtime CUDA package is incomplete (headers, import library, or CUDA provider DLL missing)." }
 $env:ORT_ROOT = $ortDir
 [Environment]::SetEnvironmentVariable("ORT_ROOT", $ortDir, "User")
 Write-Host "ONNX Runtime installed to $ortDir" -ForegroundColor Green
