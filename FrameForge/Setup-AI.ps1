@@ -56,11 +56,11 @@ if (-not (Test-Path $model) -or (Get-FileHash $model -Algorithm SHA256).Hash.ToL
     Invoke-WebRequest -Uri "https://huggingface.co/edgetools/rife/resolve/main/rife49.onnx" -OutFile "$model"
 }
 $actual = (Get-FileHash $model -Algorithm SHA256).Hash.ToLowerInvariant()
-if ($actual -ne "$sha") {
+if ($actual -ne "$modelSha256") {
     Remove-Item $model -Force
-    throw "RIFE model SHA-256 mismatch. Expected $sha but received $actual"
+    throw "RIFE model SHA-256 mismatch. Expected $modelSha256 but received $actual"
 }
-Write-Host "RIFE model verified (SHA-256 $sha)." -ForegroundColor Green
+Write-Host "RIFE model verified (SHA-256 $modelSha256)." -ForegroundColor Green
 
 # Persist runtime search paths for launching FrameForge later from Explorer.
 $userPath = [Environment]::GetEnvironmentVariable("Path", "User")
