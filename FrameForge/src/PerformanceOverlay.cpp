@@ -110,7 +110,7 @@ void PerformanceOverlay::Paint(HDC dc) {
         DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS,
         CLEARTYPE_QUALITY, FIXED_PITCH | FF_MODERN, L"Consolas");
     HGDIOBJ oldFont = SelectObject(dc, font);
-    const std::wstring title = L"FRAMEFORGE  |  F2: hide";
+    const std::wstring title = L"FRAMEFORGE  |  F2: show/hide";
     TextOutW(dc, 12, 9, title.c_str(), static_cast<int>(title.size()));
     SelectObject(dc, small);
 
