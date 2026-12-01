@@ -115,9 +115,11 @@ void StartCapture() {
     g_fpsWindowStart = std::chrono::steady_clock::now();
     EnableWindow(g_start, FALSE);
     EnableWindow(g_stop, TRUE);
-    SetStatus(g_aiReady
-        ? L"Capture + RIFE CUDA interpolation active. Generated frames appear in the preview; game presentation is not implemented."
-        : L"Capture active; AI interpolation unavailable: " + aiError);
+    if (g_aiReady) {
+        SetStatus(L"Capture + RIFE CUDA interpolation active. Generated frames appear in the preview; game presentation is not implemented.");
+    } else {
+        SetStatus(L"Capture active; AI interpolation unavailable: " + aiError);
+    }
     SetTimer(g_main, TIMER_CAPTURE, 33, nullptr);
 }
 
