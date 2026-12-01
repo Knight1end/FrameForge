@@ -9,7 +9,6 @@
 #include <vector>
 
 #ifdef FRAMEFORGE_WITH_ONNXRUNTIME
-#include <cuda_provider_factory.h>
 #endif
 
 FrameInterpolationEngine::~FrameInterpolationEngine() { Stop(); }
@@ -35,7 +34,19 @@ bool FrameInterpolationEngine::Start(const std::wstring& modelPath, bool require
         options.SetIntraOpNumThreads(1);
         options.SetInterOpNumThreads(1);
         if (requireCuda) {
-            Ort::ThrowOnError(OrtSessionOptionsAppendExecutionProvider_CUDA(options, 0));
+            // Use ONNX Runtime's public C API V2 provider interface. The old
+            // cuda_provider_factory.h is not shipped in the official NuGet SDK.
+            const OrtApi& api = Ort::GetApi();
+            OrtCUDAProviderOptionsV2* cudaOptions = nullptr;
+            Ort::ThrowOnError(api.CreateCUDAProviderOptions(&cudaOptions));
+            try {
+                Ort::ThrowOnError(api.SessionOptionsAppendExecutionProvider_CUDA_V2(
+                    static_cast<OrtSessionOptions*>(options), cudaOptions));
+            } catch (...) {
+                api.ReleaseCUDAProviderOptions(cudaOptions);
+                throw;
+            }
+            api.ReleaseCUDAProviderOptions(cudaOptions);
         }
         session_ = std::make_unique<Ort::Session>(*env_, modelPath.c_str(), options);
 
