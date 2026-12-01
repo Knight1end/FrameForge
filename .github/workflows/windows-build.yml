@@ -30,3 +30,23 @@ jobs:
           path: build/Release/FrameForge.exe
           if-no-files-found: error
           retention-days: 14
+
+  onnx-cuda-compile:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download ONNX Runtime CUDA 13 C++ package
+        shell: pwsh
+        run: |
+          $version = "1.27.0"
+          $archive = "$env:TEMP\onnxruntime-win-x64-gpu_cuda13-$version.zip"
+          $url = "https://github.com/microsoft/onnxruntime/releases/download/v$version/onnxruntime-win-x64-gpu_cuda13-$version.zip"
+          Invoke-WebRequest -Uri $url -OutFile $archive
+          Expand-Archive -Path $archive -DestinationPath "$env:RUNNER_TEMP\ort" -Force
+          $folder = Get-ChildItem "$env:RUNNER_TEMP\ort" -Directory | Select-Object -First 1
+          if (-not $folder) { throw "ONNX Runtime archive extraction failed." }
+          "ORT_ROOT=$($folder.FullName)" | Out-File -FilePath $env:GITHUB_ENV -Append
+      - name: Configure with ONNX Runtime CUDA
+        run: cmake -S FrameForge -B build-onnx -A x64 -DFRAMEFORGE_ORT_ROOT="$env:ORT_ROOT"
+      - name: Build RIFE inference integration
+        run: cmake --build build-onnx --config Release --parallel
