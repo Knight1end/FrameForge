@@ -58,7 +58,7 @@ if (-not $cudnnFound) {
 }
 
 Write-Section "4. ONNX Runtime (no TensorRT)"
-Write-Host "AI setup pins ONNX Runtime 1.27.0 GPU built for CUDA 13 (gpu_cuda13 archive) and cuDNN 9."
+Write-Host "AI setup pins ONNX Runtime 1.32.0 GPU Windows NuGet package built for CUDA 13 and cuDNN 9."
 Write-Host "CUDA 13.0+ packages are compatible with CUDA 13.5; cuDNN major version must match."
 Write-Host "Official compatibility table: https://onnxruntime.ai/docs/execution-providers/CUDA-ExecutionProvider.html"
 Write-Host "Official NuGet package: https://www.nuget.org/packages/Microsoft.ML.OnnxRuntime.Gpu"
