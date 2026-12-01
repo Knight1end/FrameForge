@@ -3,6 +3,7 @@
 #include <d3d11.h>
 #include <dxgi1_2.h>
 #include <algorithm>
+#include <cstdint>
 #include <utility>
 
 #pragma comment(lib, "d3d11.lib")
@@ -20,6 +21,10 @@ void SafeRelease(T*& value) {
 void SetThreadError(std::mutex& mutex, std::wstring& target, const wchar_t* message) {
     std::lock_guard lock(mutex);
     target = message;
+}
+
+std::uint8_t To8Bit(std::uint32_t value, std::uint32_t maxValue) {
+    return static_cast<std::uint8_t>((value * 255u + maxValue / 2u) / maxValue);
 }
 }
 
@@ -155,6 +160,15 @@ void CaptureSession::Run(HWND targetWindow) {
 
         D3D11_TEXTURE2D_DESC desc{};
         desktopTexture->GetDesc(&desc);
+        if (desc.Format != DXGI_FORMAT_B8G8R8A8_UNORM &&
+            desc.Format != DXGI_FORMAT_R8G8B8A8_UNORM &&
+            desc.Format != DXGI_FORMAT_R10G10B10A2_UNORM) {
+            SafeRelease(desktopTexture);
+            duplication->ReleaseFrame();
+            fail(L"Unsupported desktop pixel format. FrameForge supports BGRA8, RGBA8 and RGB10A2.");
+            break;
+        }
+
         if (!staging) {
             desc.Usage = D3D11_USAGE_STAGING;
             desc.BindFlags = 0;
@@ -204,7 +218,29 @@ void CaptureSession::Run(HWND targetWindow) {
                         static_cast<size_t>(left) * 4;
                     auto* dstRow = frame.bgra.data() +
                         static_cast<size_t>(y) * frame.width * 4;
-                    std::copy_n(srcRow, static_cast<size_t>(frame.width) * 4, dstRow);
+
+                    if (desc.Format == DXGI_FORMAT_B8G8R8A8_UNORM) {
+                        std::copy_n(srcRow, static_cast<size_t>(frame.width) * 4, dstRow);
+                    } else if (desc.Format == DXGI_FORMAT_R8G8B8A8_UNORM) {
+                        for (int x = 0; x < frame.width; ++x) {
+                            dstRow[x * 4 + 0] = srcRow[x * 4 + 2];
+                            dstRow[x * 4 + 1] = srcRow[x * 4 + 1];
+                            dstRow[x * 4 + 2] = srcRow[x * 4 + 0];
+                            dstRow[x * 4 + 3] = 255;
+                        }
+                    } else {
+                        const auto* src32 = reinterpret_cast<const std::uint32_t*>(srcRow);
+                        for (int x = 0; x < frame.width; ++x) {
+                            const std::uint32_t pixel = src32[x];
+                            const std::uint32_t red = pixel & 0x3FFu;
+                            const std::uint32_t green = (pixel >> 10) & 0x3FFu;
+                            const std::uint32_t blue = (pixel >> 20) & 0x3FFu;
+                            dstRow[x * 4 + 0] = To8Bit(blue, 1023u);
+                            dstRow[x * 4 + 1] = To8Bit(green, 1023u);
+                            dstRow[x * 4 + 2] = To8Bit(red, 1023u);
+                            dstRow[x * 4 + 3] = 255;
+                        }
+                    }
                 }
                 context->Unmap(staging, 0);
                 {
