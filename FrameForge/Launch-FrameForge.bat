@@ -2,10 +2,24 @@
 setlocal
 cd /d "%~dp0"
 
-rem Add standard CUDA Toolkit and cuDNN locations for this launch only.
-if defined CUDA_PATH if exist "%CUDA_PATH%\bin" set "PATH=%CUDA_PATH%\bin;%PATH%"
-if defined CUDNN_ROOT if exist "%CUDNN_ROOT%\bin" set "PATH=%CUDNN_ROOT%\bin;%PATH%"
-if defined CUDNN_ROOT if exist "%CUDNN_ROOT%\bin\x64" set "PATH=%CUDNN_ROOT%\bin\x64;%PATH%"
+rem Add CUDA Toolkit runtime folders for this launch only.
+if defined CUDA_PATH (
+  if exist "%CUDA_PATH%\bin" set "PATH=%CUDA_PATH%\bin;%PATH%"
+  if exist "%CUDA_PATH%\bin\x64" set "PATH=%CUDA_PATH%\bin\x64;%PATH%"
+)
+
+rem Support a user-provided cuDNN root (the folder containing bin).
+if defined CUDNN_ROOT (
+  if exist "%CUDNN_ROOT%\bin" set "PATH=%CUDNN_ROOT%\bin;%PATH%"
+  if exist "%CUDNN_ROOT%\bin\x64" set "PATH=%CUDNN_ROOT%\bin\x64;%PATH%"
+  if exist "%CUDNN_ROOT%\bin\13.5\x64" set "PATH=%CUDNN_ROOT%\bin\13.5\x64;%PATH%"
+)
+
+rem Auto-detect NVIDIA's standard cuDNN installer layout, including v9.28.
+for /d %%V in ("%ProgramFiles%\NVIDIA\CUDNN\v*") do (
+  if exist "%%~fV\bin\13.5\x64\cudnn64_9.dll" set "PATH=%%~fV\bin\13.5\x64;%PATH%"
+  if exist "%%~fV\bin\13.5\x64\cudnn64_9.dll" set "CUDNN_FOUND=1"
+)
 
 where cudart64_13.dll >nul 2>nul || goto :missing_cuda
 where cublas64_13.dll >nul 2>nul || goto :missing_cuda
@@ -35,5 +49,6 @@ exit /b 3
 :missing_cudnn
 echo cuDNN 9 runtime DLL cudnn64_9.dll was not found.
 echo Install cuDNN 9 for CUDA 13.x and set CUDNN_ROOT to its extracted folder.
+echo The launcher also checks the standard NVIDIA CUDNN installation folder.
 pause
 exit /b 4
