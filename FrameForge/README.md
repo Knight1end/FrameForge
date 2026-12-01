@@ -39,7 +39,7 @@ For this machine:
 - GPU: GeForce RTX 3060 Ti (Ampere, CUDA-capable).
 - CUDA Toolkit: the user is installing CUDA 13.5.
 - The setup script downloads the Windows x64 ONNX Runtime 1.27.0 CUDA 13 GPU archive (`gpu_cuda13`); it requires CUDA 13.0 or newer plus cuDNN 9.x. CUDA 13.5 satisfies the CUDA-version floor; the matching cuDNN 9 runtime is still required.
-- The CUDA 13 archive naming is distinct from the CUDA 12 default GPU archive; Setup-AI.ps1 selects the explicit `gpu_cuda13` package.
+- The setup script uses the official NuGet GPU Windows package because Microsoft's GitHub release assets are no longer available. It verifies the package SHA-256 before extracting headers, import library, and provider DLLs.
 
 The capture side exposes both the AddRef'd BGRA8 GPU texture and its exact owning D3D11 device through `CaptureSession::GetLatestGpuTexture()`. This matters because a CUDA/D3D11 interop consumer must use the device that owns the captured texture, rather than silently creating a separate D3D11 device.
 
