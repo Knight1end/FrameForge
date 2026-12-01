@@ -1,10 +1,12 @@
 name: Windows build
 
 on:
+  workflow_dispatch:
   push:
     branches:
       - main
       - development/**
+      - ai/**
   pull_request:
     branches:
       - main
@@ -22,3 +24,55 @@ jobs:
         run: cmake -S FrameForge -B build -A x64
       - name: Build Release
         run: cmake --build build --config Release --parallel
+      - name: Upload Windows executable
+        uses: actions/upload-artifact@v4
+        with:
+          name: FrameForge-Windows-x64
+          path: build/Release/FrameForge.exe
+          if-no-files-found: error
+          retention-days: 14
+
+  onnx-cuda-compile:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install inference dependencies (NuGet + RIFE)
+        shell: pwsh
+        run: |
+          & .\FrameForge\Setup-AI.ps1
+          $ort = (Resolve-Path .\FrameForge\onnxruntime-gpu).Path
+          "ORT_ROOT=$ort" | Out-File -FilePath $env:GITHUB_ENV -Append
+      - name: Configure with ONNX Runtime CUDA
+        run: cmake -S FrameForge -B build-onnx -A x64 -DFRAMEFORGE_ORT_ROOT="$env:ORT_ROOT"
+      - name: Build RIFE inference integration
+        run: cmake --build build-onnx --config Release --parallel
+      - name: Run RIFE model smoke test (CPU provider)
+        shell: pwsh
+        run: |
+          $model = (Resolve-Path .\FrameForge\models\rife49.onnx).Path
+          & .\build-onnx\Release\FrameForgeInferenceSmokeTest.exe $model
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Assemble ready-to-run Windows package
+        shell: pwsh
+        run: |
+          $package = Join-Path $env:RUNNER_TEMP "FrameForge-0.4.0-Windows-x64"
+          New-Item -ItemType Directory -Force -Path $package,(Join-Path $package "models") | Out-Null
+          Copy-Item .\build-onnx\Release\FrameForge.exe $package
+          Copy-Item .\build-onnx\Release\onnxruntime*.dll $package
+          Copy-Item .\build-onnx\Release\models\rife49.onnx (Join-Path $package "models\rife49.onnx")
+          Copy-Item .\FrameForge\models\RIFE-LICENSE.txt (Join-Path $package "models\RIFE-LICENSE.txt")
+          foreach ($notice in @("LICENSE", "ThirdPartyNotices.txt")) {
+            $source = Join-Path .\FrameForge\onnxruntime-gpu $notice
+            if (Test-Path $source) { Copy-Item $source $package }
+          }
+          Copy-Item .\FrameForge\Launch-FrameForge.bat $package
+          Copy-Item .\FrameForge\README-FIRST.txt $package
+
+      - name: Upload ready-to-run Windows package
+        uses: actions/upload-artifact@v4
+        with:
+          name: FrameForge-0.4.0-Windows-x64-AI
+          path: ${{ runner.temp }}\FrameForge-0.4.0-Windows-x64\*
+          if-no-files-found: error
+          retention-days: 30

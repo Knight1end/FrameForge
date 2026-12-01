@@ -5,7 +5,7 @@
 
 namespace {
 constexpr int OVERLAY_WIDTH = 300;
-constexpr int OVERLAY_HEIGHT = 154;
+constexpr int OVERLAY_HEIGHT = 174;
 constexpr COLORREF BG = RGB(18, 22, 30);
 constexpr COLORREF FG = RGB(235, 240, 248);
 constexpr COLORREF MUTED = RGB(145, 157, 174);
@@ -50,9 +50,10 @@ void PerformanceOverlay::Toggle() {
     RefreshVisibility();
 }
 
-void PerformanceOverlay::Update(float captureFps, float generatedFps, bool aiReady) {
+void PerformanceOverlay::Update(float captureFps, float generatedFps, float captureAgeMs, bool aiReady) {
     captureFps_ = std::max(0.0f, captureFps);
     generatedFps_ = std::max(0.0f, generatedFps);
+    captureAgeMs_ = std::max(0.0f, captureAgeMs);
     aiReady_ = aiReady;
     captureHistory_[historyIndex_] = captureFps_;
     generatedHistory_[historyIndex_] = generatedFps_;
@@ -76,13 +77,20 @@ void PerformanceOverlay::RefreshVisibility() {
         return;
     }
 
-    RECT rect{};
-    if (!GetWindowRect(target_, &rect)) {
+    // Anchor to the client area so the HUD follows the actual game viewport,
+    // not the title bar/window frame. This also handles borderless and resized windows.
+    RECT client{};
+    if (!GetClientRect(target_, &client)) {
         ShowWindow(hwnd_, SW_HIDE);
         return;
     }
-    const int x = rect.left + 12;
-    const int y = rect.top + 12;
+    POINT origin{ client.left, client.top };
+    if (!ClientToScreen(target_, &origin)) {
+        ShowWindow(hwnd_, SW_HIDE);
+        return;
+    }
+    const int x = origin.x + 12;
+    const int y = origin.y + 12;
     SetWindowPos(hwnd_, HWND_TOPMOST, x, y, OVERLAY_WIDTH, OVERLAY_HEIGHT,
         SWP_NOACTIVATE | SWP_SHOWWINDOW);
 }
@@ -102,7 +110,7 @@ void PerformanceOverlay::Paint(HDC dc) {
         DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS,
         CLEARTYPE_QUALITY, FIXED_PITCH | FF_MODERN, L"Consolas");
     HGDIOBJ oldFont = SelectObject(dc, font);
-    const std::wstring title = L"FRAMEFORGE  |  F2: hide";
+    const std::wstring title = L"FRAMEFORGE  |  F2: show/hide";
     TextOutW(dc, 12, 9, title.c_str(), static_cast<int>(title.size()));
     SelectObject(dc, small);
 
@@ -113,14 +121,17 @@ void PerformanceOverlay::Paint(HDC dc) {
     SetTextColor(dc, GENERATED);
     std::wstring generated = aiReady_
         ? L"GENERATED  " + std::to_wstring(static_cast<int>(generatedFps_ + 0.5f)) + L" FPS"
-        : L"GENERATED  --  AI ENGINE NOT CONNECTED";
+        : L"GENERATED  --  AI ENGINE UNAVAILABLE";
     TextOutW(dc, 12, 52, generated.c_str(), static_cast<int>(generated.size()));
 
     SetTextColor(dc, MUTED);
-    const wchar_t* note = L"Live history  |  60 samples";
-    TextOutW(dc, 12, 72, note, lstrlenW(note));
+    SetTextColor(dc, MUTED);
+    std::wstring age = L"CAPTURE AGE  " + std::to_wstring(captureAgeMs_) + L" ms";
+    TextOutW(dc, 12, 72, age.c_str(), static_cast<int>(age.size()));
+    const wchar_t* note = L"Controller: hold LB+RB+View+Menu";
+    TextOutW(dc, 12, 91, note, lstrlenW(note));
 
-    RECT graph{ 12, 92, 288, 143 };
+    RECT graph{ 12, 110, 288, 163 };
     HPEN gridPen = CreatePen(PS_SOLID, 1, RGB(48, 57, 70));
     HGDIOBJ oldPen = SelectObject(dc, gridPen);
     for (int i = 0; i <= 2; ++i) {

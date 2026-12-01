@@ -1,4 +1,5 @@
 #include <windows.h>
+#include <Xinput.h>
 #include <algorithm>
 #include <chrono>
 #include <cstdint>
@@ -7,6 +8,7 @@
 #include "GameWindow.h"
 #include "CrashLog.h"
 #include "Capture.h"
+#include "FrameInterpolation.h"
 #include "PerformanceOverlay.h"
 
 namespace {
@@ -21,13 +23,53 @@ constexpr UINT_PTR TIMER_CAPTURE = 1;
 HWND g_list{}, g_status{}, g_start{}, g_stop{}, g_main{};
 std::vector<GameWindow> g_windows;
 CaptureSession g_capture;
+FrameInterpolationEngine g_interpolator;
 CaptureFrame g_frame;
+CaptureFrame g_generatedFrame;
 bool g_running = false;
 PerformanceOverlay g_overlay;
 std::uint64_t g_lastFrameSequence = 0;
 std::uint64_t g_framesInWindow = 0;
+std::uint64_t g_generatedFramesInWindow = 0;
+std::uint64_t g_lastGeneratedSequence = 0;
 std::chrono::steady_clock::time_point g_fpsWindowStart{};
+std::chrono::steady_clock::time_point g_controllerChordStart{};
+bool g_controllerChordLatched = false;
 float g_captureFps = 0.0f;
+float g_captureAgeMs = 0.0f;
+float g_generatedFps = 0.0f;
+float g_inferenceMs = 0.0f;
+bool g_aiReady = false;
+
+void DrawPanel(HDC dc, RECT rect, COLORREF fill, COLORREF border) {
+    HBRUSH brush = CreateSolidBrush(fill);
+    HPEN pen = CreatePen(PS_SOLID, 1, border);
+    HGDIOBJ oldBrush = SelectObject(dc, brush);
+    HGDIOBJ oldPen = SelectObject(dc, pen);
+    RoundRect(dc, rect.left, rect.top, rect.right, rect.bottom, 12, 12);
+    SelectObject(dc, oldBrush); SelectObject(dc, oldPen);
+    DeleteObject(brush); DeleteObject(pen);
+}
+void DrawUiText(HDC dc, const wchar_t* value, int x, int y, int height,
+                COLORREF color, int weight = FW_NORMAL, int size = 10) {
+    HFONT font = CreateFontW(-MulDiv(size, GetDeviceCaps(dc, LOGPIXELSY), 72),
+        0, 0, 0, weight, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
+        OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY,
+        DEFAULT_PITCH | FF_DONTCARE, L"Segoe UI");
+    HGDIOBJ old = SelectObject(dc, font);
+    SetBkMode(dc, TRANSPARENT); SetTextColor(dc, color);
+    RECT r{ x, y, x + 560, y + height };
+    DrawTextW(dc, value, -1, &r, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
+    SelectObject(dc, old); DeleteObject(font);
+}
+void DrawMetric(HDC dc, int x, const wchar_t* label, const std::wstring& value,
+                const wchar_t* suffix, COLORREF accent) {
+    RECT card{ x, 616, x + 137, 674 };
+    DrawPanel(dc, card, RGB(28, 32, 41), RGB(49, 56, 68));
+    DrawUiText(dc, label, x + 12, 621, 16, RGB(147, 158, 176), FW_SEMIBOLD, 8);
+    DrawUiText(dc, value.c_str(), x + 12, 638, 27, accent, FW_BOLD, 16);
+    DrawUiText(dc, suffix, x + 80, 643, 18, RGB(147, 158, 176), FW_NORMAL, 8);
+}
 
 void SetStatus(const std::wstring& text) {
     SetWindowTextW(g_status, text.c_str());
@@ -51,13 +93,21 @@ void RefreshWindows() {
 void StopCapture() {
     KillTimer(g_main, TIMER_CAPTURE);
     g_capture.Stop();
+    g_interpolator.Stop();
+    g_aiReady = false;
     g_running = false;
     g_frame = {};
+    g_generatedFrame = {};
     g_overlay.SetTarget(nullptr);
     g_lastFrameSequence = 0;
     g_framesInWindow = 0;
+    g_generatedFramesInWindow = 0;
+    g_lastGeneratedSequence = 0;
     g_captureFps = 0.0f;
-    g_overlay.Update(0.0f, 0.0f, false);
+    g_generatedFps = 0.0f;
+    g_inferenceMs = 0.0f;
+    g_captureAgeMs = 0.0f;
+    g_overlay.Update(0.0f, 0.0f, 0.0f, false);
     EnableWindow(g_start, TRUE);
     EnableWindow(g_stop, FALSE);
     InvalidateRect(g_main, nullptr, FALSE);
@@ -76,20 +126,69 @@ void StartCapture() {
         return;
     }
 
+    wchar_t exePath[MAX_PATH]{};
+    GetModuleFileNameW(nullptr, exePath, MAX_PATH);
+    std::wstring modelPath(exePath);
+    const auto slash = modelPath.find_last_of(L"\\/");
+    modelPath = (slash == std::wstring::npos ? L"" : modelPath.substr(0, slash + 1)) +
+        L"models\\rife49.onnx";
+    std::wstring aiError;
+    g_aiReady = g_interpolator.Start(modelPath, true, aiError);
+
     g_running = true;
     g_overlay.SetTarget(target);
     g_lastFrameSequence = 0;
     g_framesInWindow = 0;
+    g_generatedFramesInWindow = 0;
+    g_lastGeneratedSequence = 0;
     g_captureFps = 0.0f;
+    g_generatedFps = 0.0f;
+    g_inferenceMs = 0.0f;
+    g_captureAgeMs = 0.0f;
     g_fpsWindowStart = std::chrono::steady_clock::now();
     EnableWindow(g_start, FALSE);
     EnableWindow(g_stop, TRUE);
-    SetStatus(L"Starting desktop capture. Keep the game visible and unobstructed.");
+    if (g_aiReady) {
+        SetStatus(L"Capture + RIFE CUDA interpolation active. Generated frames appear in the preview; game presentation is not implemented.");
+    } else {
+        SetStatus(L"Capture active; AI interpolation unavailable: " + aiError);
+    }
     SetTimer(g_main, TIMER_CAPTURE, 33, nullptr);
 }
 
+// XInput shortcut: hold LB + RB + View/Back + Menu/Start for 650 ms.
+// A latch prevents repeated toggles while the chord remains held.
+void PollControllerHotkey() {
+    constexpr WORD chord = XINPUT_GAMEPAD_LEFT_SHOULDER |
+        XINPUT_GAMEPAD_RIGHT_SHOULDER | XINPUT_GAMEPAD_BACK | XINPUT_GAMEPAD_START;
+    bool held = false;
+    for (DWORD index = 0; index < XUSER_MAX_COUNT; ++index) {
+        XINPUT_STATE state{};
+        if (XInputGetState(index, &state) == ERROR_SUCCESS &&
+            (state.Gamepad.wButtons & chord) == chord) {
+            held = true;
+            break;
+        }
+    }
+    if (!held) {
+        g_controllerChordStart = {};
+        g_controllerChordLatched = false;
+        return;
+    }
+    if (g_controllerChordLatched) return;
+    const auto now = std::chrono::steady_clock::now();
+    if (g_controllerChordStart.time_since_epoch().count() == 0) {
+        g_controllerChordStart = now;
+        return;
+    }
+    if (now - g_controllerChordStart >= std::chrono::milliseconds(650)) {
+        g_overlay.Toggle();
+        g_controllerChordLatched = true;
+    }
+}
+
 void PaintPreview(HDC dc) {
-    RECT area{ 488, 88, 1060, 590 };
+    RECT area{ 492, 112, 1060, 580 };
     HBRUSH background = CreateSolidBrush(RGB(22, 25, 31));
     FillRect(dc, &area, background);
     DeleteObject(background);
@@ -98,18 +197,19 @@ void PaintPreview(HDC dc) {
     SetBkMode(dc, TRANSPARENT);
     SetTextColor(dc, RGB(225, 230, 238));
 
-    if (g_frame.bgra.empty()) {
+    const CaptureFrame& previewFrame = g_generatedFrame.bgra.empty() ? g_frame : g_generatedFrame;
+    if (previewFrame.bgra.empty()) {
         const wchar_t* message = L"Live capture preview";
-        TextOutW(dc, 510, 112, message, lstrlenW(message));
+        DrawUiText(dc, message, 512, 132, 28, RGB(224, 231, 242), FW_SEMIBOLD, 14);
         const wchar_t* detail = L"Select a game window and press Start.";
-        TextOutW(dc, 510, 140, detail, lstrlenW(detail));
+        DrawUiText(dc, detail, 512, 166, 24, RGB(139, 151, 170), FW_NORMAL, 10);
         return;
     }
 
     BITMAPINFO info{};
     info.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
-    info.bmiHeader.biWidth = g_frame.width;
-    info.bmiHeader.biHeight = -g_frame.height;
+    info.bmiHeader.biWidth = previewFrame.width;
+    info.bmiHeader.biHeight = -previewFrame.height;
     info.bmiHeader.biPlanes = 1;
     info.bmiHeader.biBitCount = 32;
     info.bmiHeader.biCompression = BI_RGB;
@@ -117,10 +217,10 @@ void PaintPreview(HDC dc) {
     const int destWidth = area.right - area.left - 20;
     const int destHeight = area.bottom - area.top - 20;
     const double scale = (std::min)(
-        static_cast<double>(destWidth) / g_frame.width,
-        static_cast<double>(destHeight) / g_frame.height);
-    const int width = static_cast<int>(g_frame.width * scale);
-    const int height = static_cast<int>(g_frame.height * scale);
+        static_cast<double>(destWidth) / previewFrame.width,
+        static_cast<double>(destHeight) / previewFrame.height);
+    const int width = static_cast<int>(previewFrame.width * scale);
+    const int height = static_cast<int>(previewFrame.height * scale);
     const int x = area.left + (area.right - area.left - width) / 2;
     const int y = area.top + (area.bottom - area.top - height) / 2;
 
@@ -128,24 +228,27 @@ void PaintPreview(HDC dc) {
     // stretch mode only for the on-screen preview. HALFTONE is substantially
     // better than the default COLORONCOLOR mode when reducing game frames.
     const int saved = SaveDC(dc);
-    if (width == g_frame.width && height == g_frame.height) {
+    if (width == previewFrame.width && height == previewFrame.height) {
         // Avoid resampling entirely when the preview happens to be 1:1.
-        SetDIBitsToDevice(dc, x, y, g_frame.width, g_frame.height,
-            0, 0, 0, g_frame.height, g_frame.bgra.data(),
+        SetDIBitsToDevice(dc, x, y, previewFrame.width, previewFrame.height,
+            0, 0, 0, previewFrame.height, previewFrame.bgra.data(),
             &info, DIB_RGB_COLORS);
     } else {
         SetStretchBltMode(dc, HALFTONE);
         SetBrushOrgEx(dc, 0, 0, nullptr);
         StretchDIBits(dc, x, y, width, height, 0, 0,
-            g_frame.width, g_frame.height, g_frame.bgra.data(),
+            previewFrame.width, previewFrame.height, previewFrame.bgra.data(),
             &info, DIB_RGB_COLORS, SRCCOPY);
     }
     if (saved != 0)
         RestoreDC(dc, saved);
 
-    const std::wstring size = std::to_wstring(g_frame.width) + L" x " +
-        std::to_wstring(g_frame.height) + L"  |  Desktop capture preview";
-    TextOutW(dc, 488, 602, size.c_str(), static_cast<int>(size.size()));
+    const std::wstring previewMode = g_generatedFrame.bgra.empty()
+        ? std::wstring(L"  |  Capture preview")
+        : std::wstring(L"  |  RIFE midpoint  |  ") + std::to_wstring(g_inferenceMs) + L" ms inference";
+    const std::wstring size = std::to_wstring(previewFrame.width) + L" x " +
+        std::to_wstring(previewFrame.height) + previewMode;
+    DrawUiText(dc, size.c_str(), 500, 584, 20, RGB(151, 163, 181), FW_NORMAL, 8);
 }
 
 LRESULT CALLBACK WindowProc(HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam) {
@@ -163,15 +266,15 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT message, WPARAM wParam, LPARAM lPara
         };
 
         make(L"STATIC", L"FRAMEFORGE", SS_LEFT, 24, 18, 360, 34, 0);
-        make(L"STATIC", L"Window capture prototype  |  DirectX 11", SS_LEFT,
+        make(L"STATIC", L"Window capture + RIFE AI interpolation  |  DirectX 11", SS_LEFT,
              24, 52, 420, 22, 0);
-        make(L"STATIC", L"Detected windows", SS_LEFT, 24, 92, 250, 22, 0);
+        make(L"STATIC", L"GAME SOURCE  /  DETECTED WINDOWS", SS_LEFT, 24, 92, 420, 22, 0);
         g_list = make(L"LISTBOX", L"", LBS_NOTIFY | WS_VSCROLL | WS_BORDER,
                       24, 118, 432, 472, ID_WINDOWS);
         make(L"BUTTON", L"Refresh", BS_PUSHBUTTON, 24, 610, 112, 34, ID_REFRESH);
         g_start = make(L"BUTTON", L"Start capture", BS_PUSHBUTTON, 148, 610, 132, 34, ID_START);
         g_stop = make(L"BUTTON", L"Stop", BS_PUSHBUTTON, 292, 610, 112, 34, ID_STOP);
-        g_status = make(L"STATIC", L"Starting...", SS_LEFT, 24, 664, 1036, 32, ID_STATUS);
+        g_status = make(L"STATIC", L"Starting...", SS_LEFT, 24, 690, 1036, 24, ID_STATUS);
         EnableWindow(g_stop, FALSE);
         RefreshWindows();
         if (!g_overlay.Initialize())
@@ -196,6 +299,7 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT message, WPARAM wParam, LPARAM lPara
         break;
     case WM_TIMER:
         if (wParam == TIMER_CAPTURE && g_running) {
+            PollControllerHotkey();
             CaptureFrame next;
             if (g_capture.GetLatestFrame(next) && next.sequence != g_lastFrameSequence) {
                 if (g_lastFrameSequence != 0 && next.sequence > g_lastFrameSequence)
@@ -204,18 +308,47 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT message, WPARAM wParam, LPARAM lPara
                     ++g_framesInWindow;
                 g_lastFrameSequence = next.sequence;
                 g_frame = std::move(next);
+                if (g_aiReady) g_interpolator.Submit(g_frame);
+                InvalidateRect(hwnd, nullptr, FALSE);
+            }
+
+            CaptureFrame generated;
+            float inferenceMs = 0.0f;
+            if (g_aiReady && g_interpolator.GetLatestFrame(generated, inferenceMs)) {
+                if (generated.sequence > g_lastGeneratedSequence)
+                    g_generatedFramesInWindow += generated.sequence - g_lastGeneratedSequence;
+                g_lastGeneratedSequence = generated.sequence;
+                g_generatedFrame = std::move(generated);
+                g_inferenceMs = inferenceMs;
                 InvalidateRect(hwnd, nullptr, FALSE);
             }
             const auto now = std::chrono::steady_clock::now();
             const auto elapsed = std::chrono::duration<float>(now - g_fpsWindowStart).count();
             if (elapsed >= 1.0f) {
                 g_captureFps = static_cast<float>(g_framesInWindow) / elapsed;
+                g_generatedFps = static_cast<float>(g_generatedFramesInWindow) / elapsed;
                 g_framesInWindow = 0;
+                g_generatedFramesInWindow = 0;
                 g_fpsWindowStart = now;
             }
-            // Generated FPS intentionally remains unavailable until a real inference
-            // backend is connected. Never count copied or repeated capture frames as AI output.
-            g_overlay.Update(g_captureFps, 0.0f, false);
+            // Age is measured from completion of the CPU preview copy to this UI
+            // tick. It is capture-to-UI latency, not game-to-display latency.
+            if (g_frame.captureTimestampNs != 0) {
+                const auto nowNs = static_cast<std::uint64_t>(
+                    std::chrono::duration_cast<std::chrono::nanoseconds>(
+                        std::chrono::steady_clock::now().time_since_epoch()).count());
+                g_captureAgeMs = nowNs >= g_frame.captureTimestampNs
+                    ? static_cast<float>(nowNs - g_frame.captureTimestampNs) / 1000000.0f
+                    : 0.0f;
+            }
+            // Surface asynchronous model/runtime errors instead of leaving a silent 0 generated FPS.
+            if (g_aiReady) {
+                const std::wstring aiStatus = g_interpolator.GetStatus();
+                if (aiStatus.rfind(L"Inference failed:", 0) == 0)
+                    SetStatus(aiStatus);
+            }
+            // Generated FPS counts only newly completed RIFE outputs, never copied frames.
+            g_overlay.Update(g_captureFps, g_generatedFps, g_captureAgeMs, g_aiReady);
             const std::wstring error = g_capture.GetError();
             if (!error.empty()) {
                 StopCapture();
@@ -230,6 +363,27 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT message, WPARAM wParam, LPARAM lPara
             return 0;
         }
         break;
+    case WM_CTLCOLORSTATIC: {
+        HDC controlDc = reinterpret_cast<HDC>(wParam);
+        SetTextColor(controlDc, RGB(190, 201, 218));
+        SetBkColor(controlDc, RGB(23, 27, 35));
+        static HBRUSH staticBrush = CreateSolidBrush(RGB(23, 27, 35));
+        return reinterpret_cast<LRESULT>(staticBrush);
+    }
+    case WM_CTLCOLORLISTBOX: {
+        HDC controlDc = reinterpret_cast<HDC>(wParam);
+        SetTextColor(controlDc, RGB(222, 230, 241));
+        SetBkColor(controlDc, RGB(29, 34, 44));
+        static HBRUSH listBrush = CreateSolidBrush(RGB(29, 34, 44));
+        return reinterpret_cast<LRESULT>(listBrush);
+    }
+    case WM_CTLCOLORBTN: {
+        HDC controlDc = reinterpret_cast<HDC>(wParam);
+        SetTextColor(controlDc, RGB(225, 233, 244));
+        SetBkColor(controlDc, RGB(40, 48, 61));
+        static HBRUSH buttonBrush = CreateSolidBrush(RGB(40, 48, 61));
+        return reinterpret_cast<LRESULT>(buttonBrush);
+    }
     case WM_ERASEBKGND:
         // The entire client area is painted from an off-screen buffer in WM_PAINT.
         // Suppressing the separate erase prevents visible flashes between frames.
@@ -247,10 +401,31 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT message, WPARAM wParam, LPARAM lPara
             dc, client.right - client.left, client.bottom - client.top);
         HGDIOBJ oldBitmap = SelectObject(backBuffer, backBitmap);
 
-        HBRUSH background = CreateSolidBrush(RGB(32, 35, 42));
+        HBRUSH background = CreateSolidBrush(RGB(17, 20, 27));
         FillRect(backBuffer, &client, background);
         DeleteObject(background);
+        DrawUiText(backBuffer, L"FRAMEFORGE", 24, 12, 30, RGB(239, 243, 250), FW_BOLD, 18);
+        DrawUiText(backBuffer, L"GPU FRAME INTERPOLATION WORKSPACE", 190, 18, 22, RGB(119, 137, 160), FW_SEMIBOLD, 8);
+        RECT line{ 24, 76, 1076, 77 };
+        HBRUSH lineBrush = CreateSolidBrush(RGB(45, 53, 66));
+        FillRect(backBuffer, &line, lineBrush); DeleteObject(lineBrush);
+        RECT sourcePanel{ 14, 84, 470, 680 };
+        RECT previewPanel{ 480, 84, 1076, 608 };
+        DrawPanel(backBuffer, sourcePanel, RGB(23, 27, 35), RGB(43, 51, 64));
+        DrawPanel(backBuffer, previewPanel, RGB(23, 27, 35), RGB(43, 51, 64));
+        DrawUiText(backBuffer, L"SELECT A GAME WINDOW", 28, 91, 20, RGB(174, 188, 208), FW_SEMIBOLD, 9);
+        DrawUiText(backBuffer, L"LIVE PREVIEW", 500, 91, 20, RGB(174, 188, 208), FW_SEMIBOLD, 9);
         PaintPreview(backBuffer);
+        const std::wstring captureValue = g_running ? std::to_wstring(static_cast<int>(g_captureFps + 0.5f)) : L"--";
+        const std::wstring generatedValue = (g_running && g_aiReady) ? std::to_wstring(static_cast<int>(g_generatedFps + 0.5f)) : L"--";
+        const std::wstring ageValue = g_running ? std::to_wstring(static_cast<int>(g_captureAgeMs + 0.5f)) : L"--";
+        const std::wstring inferenceValue = (g_running && g_aiReady) ? std::to_wstring(static_cast<int>(g_inferenceMs + 0.5f)) : L"--";
+        DrawMetric(backBuffer, 492, L"CAPTURE FPS", captureValue, L"FPS", RGB(103, 190, 255));
+        DrawMetric(backBuffer, 636, L"RIFE OUTPUT", generatedValue, L"FPS", RGB(104, 220, 166));
+        DrawMetric(backBuffer, 780, L"CAPTURE AGE", ageValue, L"ms", RGB(237, 190, 105));
+        DrawMetric(backBuffer, 924, L"INFERENCE", inferenceValue, L"ms", RGB(192, 160, 255));
+        DrawUiText(backBuffer, g_running ? L"CAPTURE ACTIVE" : L"CAPTURE STOPPED",
+            28, 650, 18, g_running ? RGB(104, 220, 166) : RGB(145, 157, 176), FW_SEMIBOLD, 8);
 
         BitBlt(dc, client.left, client.top,
             client.right - client.left, client.bottom - client.top,
@@ -274,6 +449,9 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT message, WPARAM wParam, LPARAM lPara
 }
 
 int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int showCommand) {
+    // Keep window/client coordinates and DXGI desktop coordinates in the same
+    // physical-pixel space on mixed-DPI multi-monitor desktops.
+    SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
     InstallCrashLogging();
     const wchar_t CLASS_NAME[] = L"FrameForgeMainWindow";
     WNDCLASSEXW wc{};
@@ -281,14 +459,14 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int showCommand) {
     wc.lpfnWndProc = WindowProc;
     wc.hInstance = instance;
     wc.hCursor = LoadCursorW(nullptr, IDC_ARROW);
-    wc.hbrBackground = reinterpret_cast<HBRUSH>(COLOR_WINDOW + 1);
+    wc.hbrBackground = CreateSolidBrush(RGB(17, 20, 27));
     wc.lpszClassName = CLASS_NAME;
 
     if (!RegisterClassExW(&wc)) return 1;
 
-    HWND hwnd = CreateWindowExW(0, CLASS_NAME, L"FrameForge - Frame Generation",
+    HWND hwnd = CreateWindowExW(0, CLASS_NAME, L"FrameForge | GPU Frame Interpolation",
         WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX,
-        CW_USEDEFAULT, CW_USEDEFAULT, 1100, 760, nullptr, nullptr, instance, nullptr);
+        CW_USEDEFAULT, CW_USEDEFAULT, 1100, 790, nullptr, nullptr, instance, nullptr);
     if (!hwnd) return 1;
 
     ShowWindow(hwnd, showCommand);
