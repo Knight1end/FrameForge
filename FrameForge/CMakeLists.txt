@@ -17,5 +17,5 @@ add_executable(FrameForge WIN32
 )
 
 target_compile_features(FrameForge PRIVATE cxx_std_20)
-target_compile_definitions(FrameForge PRIVATE UNICODE _UNICODE WIN32_LEAN_AND_MEAN NOMINMAX)
+target_compile_definitions(FrameForge PRIVATE UNICODE _UNICODE WIN32_LEAN_AND_MEAN NOMINMAX WINVER=0x0A00 _WIN32_WINNT=0x0A00)
 target_link_libraries(FrameForge PRIVATE user32 gdi32 dwmapi d3d11 dxgi)
