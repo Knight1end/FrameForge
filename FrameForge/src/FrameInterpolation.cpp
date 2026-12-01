@@ -19,7 +19,7 @@ bool FrameInterpolationEngine::Start(const std::wstring& modelPath, bool require
     Stop();
 #ifndef FRAMEFORGE_WITH_ONNXRUNTIME
     (void)modelPath; (void)requireCuda;
-    error = L"FrameForge was built without ONNX Runtime. Run Setup-FrameForge.ps1 and rebuild.";
+    error = L"FrameForge was built without ONNX Runtime. Run Setup-AI.bat and rebuild.";
     std::lock_guard lock(mutex_);
     status_ = error;
     return false;
