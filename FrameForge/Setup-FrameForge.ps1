@@ -45,6 +45,7 @@ $cudnnFound = $false
 foreach ($root in ($cudnnRoots | Select-Object -Unique)) {
     $header = Join-Path $root "include\cudnn_version.h"
     $dll = Join-Path $root "bin\cudnn64_9.dll"
+    if (-not (Test-Path $dll)) { $dll = Join-Path $root "bin\x64\cudnn64_9.dll" }
     if ((Test-Path $header) -and (Test-Path $dll)) {
         Write-Host "cuDNN 9 found under: $root" -ForegroundColor Green
         $cudnnFound = $true
@@ -62,7 +63,7 @@ Write-Host "AI setup pins ONNX Runtime 1.32.0 GPU Windows NuGet package built fo
 Write-Host "CUDA 13.0+ packages are compatible with CUDA 13.5; cuDNN major version must match."
 Write-Host "Official compatibility table: https://onnxruntime.ai/docs/execution-providers/CUDA-ExecutionProvider.html"
 Write-Host "Official NuGet package: https://www.nuget.org/packages/Microsoft.ML.OnnxRuntime.Gpu"
-Write-Host "DirectML fallback (no CUDA/cuDNN dependency): https://www.nuget.org/packages/Microsoft.ML.OnnxRuntime.DirectML"
+Write-Host "DirectML (possible future alternative; not wired into the current inference path): https://www.nuget.org/packages/Microsoft.ML.OnnxRuntime.DirectML"
 $ortCandidates = @()
 if ($env:ORT_ROOT) { $ortCandidates += $env:ORT_ROOT }
 $ortCandidates += @(
@@ -82,7 +83,7 @@ foreach ($candidate in ($ortCandidates | Select-Object -Unique)) {
 if ($ortRoot) {
     Write-Host "ONNX Runtime files found: $ortRoot" -ForegroundColor Green
 } else {
-    Write-Host "ONNX Runtime is not installed yet. It is not required for the current capture-only build." -ForegroundColor Yellow
+    Write-Host "ONNX Runtime is not installed yet. Capture works without it; RIFE AI preview requires Setup-AI.bat." -ForegroundColor Yellow
 }
 
 Write-Section "5. Build tools"
@@ -95,7 +96,7 @@ else { Write-Warning "MSVC compiler is not available in this PowerShell session.
 
 Write-Section "Result"
 if ($cmakeOk -and $clOk) {
-    Write-Host "Build prerequisites for the current capture app are present." -ForegroundColor Green
+    Write-Host "Build prerequisites for the capture and preview app are present." -ForegroundColor Green
     Write-Host "AI inference dependencies are installed separately with Setup-AI.bat."
 } else {
     Write-Host "Build setup is incomplete. Install the missing build tools, then run this wizard again." -ForegroundColor Yellow
