@@ -3,6 +3,9 @@
 #include <algorithm>
 #include <chrono>
 #include <filesystem>
+#include <array>
+#include <stdexcept>
+#include <string>
 #include <vector>
 
 #ifdef FRAMEFORGE_WITH_ONNXRUNTIME
@@ -69,7 +72,7 @@ bool FrameInterpolationEngine::Start(const std::wstring& modelPath, bool require
         ready_=true;
         {
             std::lock_guard lock(mutex_);
-            pending_={}; previous_={}; latestOutput_={}; outputSequence_=0;
+            pending_={}; previous_={}; latestOutput_={}; nextOutputSequence_=0; lastReadSequence_=0;
             status_=L"RIFE 4.9 loaded. CUDA execution provider selected.";
         }
         worker_=std::thread(&FrameInterpolationEngine::Worker,this);
@@ -111,10 +114,10 @@ void FrameInterpolationEngine::Submit(const CaptureFrame& frame) {
 
 bool FrameInterpolationEngine::GetLatestFrame(CaptureFrame& frame,float& inferenceMs) {
     std::lock_guard lock(mutex_);
-    if(latestOutput_.bgra.empty() || latestOutput_.sequence==outputSequence_) return false;
+    if(latestOutput_.bgra.empty() || latestOutput_.sequence==lastReadSequence_) return false;
     frame=latestOutput_;
     inferenceMs=latestInferenceMs_;
-    outputSequence_=latestOutput_.sequence;
+    lastReadSequence_=latestOutput_.sequence;
     return true;
 }
 
@@ -141,7 +144,7 @@ void FrameInterpolationEngine::Worker() {
 #ifdef FRAMEFORGE_WITH_ONNXRUNTIME
             if(RunRife(previous_,current,generated,ms,error)) {
                 std::lock_guard lock(mutex_);
-                generated.sequence=++outputSequence_ + 1;
+                generated.sequence=++nextOutputSequence_;
                 latestOutput_=std::move(generated);
                 latestInferenceMs_=ms;
                 status_=L"RIFE interpolation active (CUDA).";
