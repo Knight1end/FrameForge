@@ -76,13 +76,20 @@ void PerformanceOverlay::RefreshVisibility() {
         return;
     }
 
-    RECT rect{};
-    if (!GetWindowRect(target_, &rect)) {
+    // Anchor to the client area so the HUD follows the actual game viewport,
+    // not the title bar/window frame. This also handles borderless and resized windows.
+    RECT client{};
+    if (!GetClientRect(target_, &client)) {
         ShowWindow(hwnd_, SW_HIDE);
         return;
     }
-    const int x = rect.left + 12;
-    const int y = rect.top + 12;
+    POINT origin{ client.left, client.top };
+    if (!ClientToScreen(target_, &origin)) {
+        ShowWindow(hwnd_, SW_HIDE);
+        return;
+    }
+    const int x = origin.x + 12;
+    const int y = origin.y + 12;
     SetWindowPos(hwnd_, HWND_TOPMOST, x, y, OVERLAY_WIDTH, OVERLAY_HEIGHT,
         SWP_NOACTIVATE | SWP_SHOWWINDOW);
 }
