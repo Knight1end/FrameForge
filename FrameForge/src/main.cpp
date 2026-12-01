@@ -56,7 +56,7 @@ void StartCapture() {
         return;
     }
 
-    const HWND target = g_windows[static_cast<size_t>(selected)].hwnd;
+    const HWND target = g_windows[static_cast<size_t>(selected)].handle;
     if (!g_capture.Start(target)) {
         SetStatus(g_capture.GetError());
         return;
