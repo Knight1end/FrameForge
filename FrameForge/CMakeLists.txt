@@ -42,6 +42,13 @@ if(ORT_INCLUDE_DIR AND ORT_LIBRARY)
             COMMAND ${CMAKE_COMMAND} -E copy_if_different
                 ${ORT_RUNTIME_DLLS} $<TARGET_FILE_DIR:FrameForge>)
     endif()
+    foreach(ORT_NOTICE LICENSE ThirdPartyNotices.txt)
+        if(EXISTS "${FRAMEFORGE_ORT_ROOT}/${ORT_NOTICE}")
+            add_custom_command(TARGET FrameForge POST_BUILD
+                COMMAND ${CMAKE_COMMAND} -E copy_if_different
+                    "${FRAMEFORGE_ORT_ROOT}/${ORT_NOTICE}" "$<TARGET_FILE_DIR:FrameForge>/${ORT_NOTICE}")
+        endif()
+    endforeach()
     message(STATUS "FrameForge: ONNX Runtime found; RIFE CUDA inference enabled")
 else()
     message(WARNING "ONNX Runtime GPU package not found. FrameForge will build in capture-only mode. Run Setup-AI.ps1 and reconfigure.")
@@ -53,5 +60,7 @@ if(EXISTS "${FRAMEFORGE_RIFE_MODEL}")
     add_custom_command(TARGET FrameForge POST_BUILD
         COMMAND ${CMAKE_COMMAND} -E make_directory "$<TARGET_FILE_DIR:FrameForge>/models"
         COMMAND ${CMAKE_COMMAND} -E copy_if_different
-            "${FRAMEFORGE_RIFE_MODEL}" "$<TARGET_FILE_DIR:FrameForge>/models/rife49.onnx")
+            "${FRAMEFORGE_RIFE_MODEL}" "$<TARGET_FILE_DIR:FrameForge>/models/rife49.onnx"
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different
+            "${CMAKE_CURRENT_SOURCE_DIR}/models/RIFE-LICENSE.txt" "$<TARGET_FILE_DIR:FrameForge>/models/RIFE-LICENSE.txt")
 endif()
