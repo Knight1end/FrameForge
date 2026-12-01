@@ -119,4 +119,4 @@ Write-Host ""
 Write-Host "Next: ensure CUDA 13.x and cuDNN 9.x DLLs are available on PATH."
 Write-Host "Then rebuild: cmake -S . -B build -A x64 ; cmake --build build --config Release"
 Write-Host "The CUDA provider must register successfully; FrameForge will report an error rather than use a CPU-only session."
-Read-Host "Press Enter to close"
+if (-not $env:CI) { Read-Host "Press Enter to close" }
