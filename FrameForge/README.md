@@ -52,6 +52,10 @@ Official references:
 - ONNX Runtime GPU NuGet package: https://www.nuget.org/packages/Microsoft.ML.OnnxRuntime.Gpu
 - ONNX Runtime DirectML provider: https://onnxruntime.ai/docs/execution-providers/DirectML-ExecutionProvider.html
 
+## Ready-to-run Windows package
+
+The Windows CI workflow builds a separate x64 AI package containing `FrameForge.exe`, the RIFE 4.9 ONNX model, ONNX Runtime DLLs, and licence notices. Download the `FrameForge-0.4.0-Windows-x64-AI` artifact from the latest successful [Actions run](https://github.com/Knight1end/FrameForge/actions). Extract the complete artifact folder and run `Launch-FrameForge.bat`. CUDA Toolkit 13.x and cuDNN 9.x remain separate NVIDIA prerequisites; the launcher checks for their runtime DLLs and explains missing dependencies.
+
 ## Enable the experimental RIFE CUDA inference path
 
 1. Install CUDA Toolkit 13.x and a cuDNN 9.x package compatible with that CUDA version. TensorRT is not required.
