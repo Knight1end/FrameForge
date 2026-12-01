@@ -215,7 +215,9 @@ void PaintPreview(HDC dc) {
 
     const std::wstring size = std::to_wstring(previewFrame.width) + L" x " +
         std::to_wstring(previewFrame.height) +
-        (g_generatedFrame.bgra.empty() ? L"  |  Capture preview" : L"  |  AI-generated midpoint preview");
+        (g_generatedFrame.bgra.empty()
+            ? L"  |  Capture preview"
+            : L"  |  RIFE midpoint  |  " + std::to_wstring(g_inferenceMs) + L" ms inference");
     TextOutW(dc, 488, 602, size.c_str(), static_cast<int>(size.size()));
 }
 
@@ -234,7 +236,7 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT message, WPARAM wParam, LPARAM lPara
         };
 
         make(L"STATIC", L"FRAMEFORGE", SS_LEFT, 24, 18, 360, 34, 0);
-        make(L"STATIC", L"Window capture prototype  |  DirectX 11", SS_LEFT,
+        make(L"STATIC", L"Window capture + RIFE AI interpolation  |  DirectX 11", SS_LEFT,
              24, 52, 420, 22, 0);
         make(L"STATIC", L"Detected windows", SS_LEFT, 24, 92, 250, 22, 0);
         g_list = make(L"LISTBOX", L"", LBS_NOTIFY | WS_VSCROLL | WS_BORDER,
