@@ -11,7 +11,7 @@ function Test-Command($name) {
 
 Write-Host "FRAMEFORGE SETUP" -ForegroundColor Green
 Write-Host "TensorRT is NOT required. The primary AI route is ONNX Runtime CUDA."
-Write-Host "DirectML remains a fallback route; neither inference backend is integrated yet."
+Write-Host "RIFE inference uses ONNX Runtime CUDA when installed. Run Setup-AI.bat to download the runtime and model."
 
 Write-Section "1. NVIDIA GPU and driver"
 if (Test-Command "nvidia-smi") {
@@ -96,7 +96,7 @@ else { Write-Warning "MSVC compiler is not available in this PowerShell session.
 Write-Section "Result"
 if ($cmakeOk -and $clOk) {
     Write-Host "Build prerequisites for the current capture app are present." -ForegroundColor Green
-    Write-Host "AI inference dependencies are checked separately and are not yet integrated."
+    Write-Host "AI inference dependencies are installed separately with Setup-AI.bat."
 } else {
     Write-Host "Build setup is incomplete. Install the missing build tools, then run this wizard again." -ForegroundColor Yellow
 }
