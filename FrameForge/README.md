@@ -21,8 +21,8 @@ This is the first capture milestone, not a finished frame-generation product:
 - Other windows, overlays, or the cursor may appear over the game in the preview.
 - Keep the game visible and preferably windowed or borderless. Minimized windows cannot be expected to capture correctly.
 - Fullscreen-exclusive compatibility is not guaranteed.
-- Captured frames are copied to CPU memory for this prototype, so performance is not optimized.
-- **AI interpolation is not connected yet.** The generated-FPS field deliberately shows `--` instead of inventing a value.
+- The UI preview still uses a CPU readback. A separate AddRef'd GPU-resident BGRA8 crop is now exposed by `CaptureSession::GetLatestGpuTexture()` for the upcoming D3D11/CUDA inference backend. This is a capture handoff, not AI inference; the CPU preview path remains active.
+- **AI interpolation is not connected yet.** The generated-FPS field deliberately shows `--` instead of inventing a value. The GPU texture handoff currently supports BGRA8 desktop-duplication frames; RGBA8/RGB10A2 remain available to the CPU preview but do not produce a GPU inference texture.
 - No generated frames are displayed or inserted into the game's presentation path.
 
 ## Build on Windows 10/11
@@ -47,7 +47,7 @@ build\\Release\\FrameForge.exe
 
 ## Remaining engineering milestones
 1. Validate capture stability, overlay positioning, and F2 behaviour on multiple games and displays.
-2. Keep captured frames on the GPU and add a D3D11 processing pipeline.
+2. Validate the GPU texture handoff and move the preview/capture path off the CPU readback.
 3. Integrate and validate a licensed AI interpolation model and TensorRT execution path.
 4. Design a supported frame-presentation/output path.
 5. Measure frame pacing, latency, and compatibility.
