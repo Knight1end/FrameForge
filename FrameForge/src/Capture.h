@@ -14,6 +14,8 @@ struct CaptureFrame {
     int width = 0;
     int height = 0;
     std::uint64_t sequence = 0;
+    // Steady-clock timestamp taken after the CPU preview copy completes.
+    std::uint64_t captureTimestampNs = 0;
     std::vector<std::uint8_t> bgra;
 };
 
