@@ -17,8 +17,8 @@ void AddRuntimeDllDirectory(const std::wstring& directory) {
     static std::vector< DLL_DIRECTORY_COOKIE > cookies;
     static std::vector<std::wstring> registered;
     if (std::find(registered.begin(), registered.end(), directory) != registered.end()) return;
-    if (AddDllDirectory(directory.c_str())) {
-        cookies.push_back(AddDllDirectory(directory.c_str()));
+    if (const auto cookie = AddDllDirectory(directory.c_str())) {
+        cookies.push_back(cookie);
         registered.push_back(directory);
     }
     wchar_t oldPath[32767]{};
