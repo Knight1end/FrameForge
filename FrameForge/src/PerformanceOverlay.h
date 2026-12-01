@@ -1,6 +1,7 @@
 #pragma once
 #include <windows.h>
 #include <array>
+#include <cstddef>
 
 class PerformanceOverlay {
 public:
@@ -25,5 +26,5 @@ private:
     bool aiReady_ = false;
     std::array<float, 60> captureHistory_{};
     std::array<float, 60> generatedHistory_{};
-    size_t historyIndex_ = 0;
+    std::size_t historyIndex_ = 0;
 };
