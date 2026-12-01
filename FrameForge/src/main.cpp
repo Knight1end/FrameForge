@@ -8,6 +8,7 @@
 #include "GameWindow.h"
 #include "CrashLog.h"
 #include "Capture.h"
+#include "FrameInterpolation.h"
 #include "PerformanceOverlay.h"
 
 namespace {
@@ -22,16 +23,22 @@ constexpr UINT_PTR TIMER_CAPTURE = 1;
 HWND g_list{}, g_status{}, g_start{}, g_stop{}, g_main{};
 std::vector<GameWindow> g_windows;
 CaptureSession g_capture;
+FrameInterpolationEngine g_interpolator;
 CaptureFrame g_frame;
+CaptureFrame g_generatedFrame;
 bool g_running = false;
 PerformanceOverlay g_overlay;
 std::uint64_t g_lastFrameSequence = 0;
 std::uint64_t g_framesInWindow = 0;
+std::uint64_t g_generatedFramesInWindow = 0;
 std::chrono::steady_clock::time_point g_fpsWindowStart{};
 std::chrono::steady_clock::time_point g_controllerChordStart{};
 bool g_controllerChordLatched = false;
 float g_captureFps = 0.0f;
 float g_captureAgeMs = 0.0f;
+float g_generatedFps = 0.0f;
+float g_inferenceMs = 0.0f;
+bool g_aiReady = false;
 
 void SetStatus(const std::wstring& text) {
     SetWindowTextW(g_status, text.c_str());
@@ -55,12 +62,18 @@ void RefreshWindows() {
 void StopCapture() {
     KillTimer(g_main, TIMER_CAPTURE);
     g_capture.Stop();
+    g_interpolator.Stop();
+    g_aiReady = false;
     g_running = false;
     g_frame = {};
+    g_generatedFrame = {};
     g_overlay.SetTarget(nullptr);
     g_lastFrameSequence = 0;
     g_framesInWindow = 0;
+    g_generatedFramesInWindow = 0;
     g_captureFps = 0.0f;
+    g_generatedFps = 0.0f;
+    g_inferenceMs = 0.0f;
     g_captureAgeMs = 0.0f;
     g_overlay.Update(0.0f, 0.0f, 0.0f, false);
     EnableWindow(g_start, TRUE);
@@ -81,16 +94,30 @@ void StartCapture() {
         return;
     }
 
+    wchar_t exePath[MAX_PATH]{};
+    GetModuleFileNameW(nullptr, exePath, MAX_PATH);
+    std::wstring modelPath(exePath);
+    const auto slash = modelPath.find_last_of(L"\\/");
+    modelPath = (slash == std::wstring::npos ? L"" : modelPath.substr(0, slash + 1)) +
+        L"models\\rife49.onnx";
+    std::wstring aiError;
+    g_aiReady = g_interpolator.Start(modelPath, true, aiError);
+
     g_running = true;
     g_overlay.SetTarget(target);
     g_lastFrameSequence = 0;
     g_framesInWindow = 0;
+    g_generatedFramesInWindow = 0;
     g_captureFps = 0.0f;
+    g_generatedFps = 0.0f;
+    g_inferenceMs = 0.0f;
     g_captureAgeMs = 0.0f;
     g_fpsWindowStart = std::chrono::steady_clock::now();
     EnableWindow(g_start, FALSE);
     EnableWindow(g_stop, TRUE);
-    SetStatus(L"Capturing the game client-area crop from its monitor. Keep it unobstructed; overlapped windows may appear.");
+    SetStatus(g_aiReady
+        ? L"Capture + RIFE CUDA interpolation active. Generated frames appear in the preview; game presentation is not implemented."
+        : L"Capture active; AI interpolation unavailable: " + aiError);
     SetTimer(g_main, TIMER_CAPTURE, 33, nullptr);
 }
 
@@ -135,7 +162,8 @@ void PaintPreview(HDC dc) {
     SetBkMode(dc, TRANSPARENT);
     SetTextColor(dc, RGB(225, 230, 238));
 
-    if (g_frame.bgra.empty()) {
+    const CaptureFrame& previewFrame = g_generatedFrame.bgra.empty() ? g_frame : g_generatedFrame;
+    if (previewFrame.bgra.empty()) {
         const wchar_t* message = L"Live capture preview";
         TextOutW(dc, 510, 112, message, lstrlenW(message));
         const wchar_t* detail = L"Select a game window and press Start.";
@@ -145,8 +173,8 @@ void PaintPreview(HDC dc) {
 
     BITMAPINFO info{};
     info.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
-    info.bmiHeader.biWidth = g_frame.width;
-    info.bmiHeader.biHeight = -g_frame.height;
+    info.bmiHeader.biWidth = previewFrame.width;
+    info.bmiHeader.biHeight = -previewFrame.height;
     info.bmiHeader.biPlanes = 1;
     info.bmiHeader.biBitCount = 32;
     info.bmiHeader.biCompression = BI_RGB;
@@ -154,10 +182,10 @@ void PaintPreview(HDC dc) {
     const int destWidth = area.right - area.left - 20;
     const int destHeight = area.bottom - area.top - 20;
     const double scale = (std::min)(
-        static_cast<double>(destWidth) / g_frame.width,
-        static_cast<double>(destHeight) / g_frame.height);
-    const int width = static_cast<int>(g_frame.width * scale);
-    const int height = static_cast<int>(g_frame.height * scale);
+        static_cast<double>(destWidth) / previewFrame.width,
+        static_cast<double>(destHeight) / previewFrame.height);
+    const int width = static_cast<int>(previewFrame.width * scale);
+    const int height = static_cast<int>(previewFrame.height * scale);
     const int x = area.left + (area.right - area.left - width) / 2;
     const int y = area.top + (area.bottom - area.top - height) / 2;
 
@@ -165,23 +193,23 @@ void PaintPreview(HDC dc) {
     // stretch mode only for the on-screen preview. HALFTONE is substantially
     // better than the default COLORONCOLOR mode when reducing game frames.
     const int saved = SaveDC(dc);
-    if (width == g_frame.width && height == g_frame.height) {
+    if (width == previewFrame.width && height == previewFrame.height) {
         // Avoid resampling entirely when the preview happens to be 1:1.
-        SetDIBitsToDevice(dc, x, y, g_frame.width, g_frame.height,
-            0, 0, 0, g_frame.height, g_frame.bgra.data(),
+        SetDIBitsToDevice(dc, x, y, previewFrame.width, previewFrame.height,
+            0, 0, 0, previewFrame.height, previewFrame.bgra.data(),
             &info, DIB_RGB_COLORS);
     } else {
         SetStretchBltMode(dc, HALFTONE);
         SetBrushOrgEx(dc, 0, 0, nullptr);
         StretchDIBits(dc, x, y, width, height, 0, 0,
-            g_frame.width, g_frame.height, g_frame.bgra.data(),
+            previewFrame.width, previewFrame.height, previewFrame.bgra.data(),
             &info, DIB_RGB_COLORS, SRCCOPY);
     }
     if (saved != 0)
         RestoreDC(dc, saved);
 
-    const std::wstring size = std::to_wstring(g_frame.width) + L" x " +
-        std::to_wstring(g_frame.height) + L"  |  Desktop capture preview";
+    const std::wstring size = std::to_wstring(previewFrame.width) + L" x " +
+        std::to_wstring(previewFrame.height) + L"  |  AI-generated midpoint preview";
     TextOutW(dc, 488, 602, size.c_str(), static_cast<int>(size.size()));
 }
 
@@ -242,13 +270,25 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT message, WPARAM wParam, LPARAM lPara
                     ++g_framesInWindow;
                 g_lastFrameSequence = next.sequence;
                 g_frame = std::move(next);
+                if (g_aiReady) g_interpolator.Submit(g_frame);
+                InvalidateRect(hwnd, nullptr, FALSE);
+            }
+
+            CaptureFrame generated;
+            float inferenceMs = 0.0f;
+            if (g_aiReady && g_interpolator.GetLatestFrame(generated, inferenceMs)) {
+                g_generatedFrame = std::move(generated);
+                g_inferenceMs = inferenceMs;
+                ++g_generatedFramesInWindow;
                 InvalidateRect(hwnd, nullptr, FALSE);
             }
             const auto now = std::chrono::steady_clock::now();
             const auto elapsed = std::chrono::duration<float>(now - g_fpsWindowStart).count();
             if (elapsed >= 1.0f) {
                 g_captureFps = static_cast<float>(g_framesInWindow) / elapsed;
+                g_generatedFps = static_cast<float>(g_generatedFramesInWindow) / elapsed;
                 g_framesInWindow = 0;
+                g_generatedFramesInWindow = 0;
                 g_fpsWindowStart = now;
             }
             // Age is measured from completion of the CPU preview copy to this UI
@@ -261,9 +301,8 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT message, WPARAM wParam, LPARAM lPara
                     ? static_cast<float>(nowNs - g_frame.captureTimestampNs) / 1000000.0f
                     : 0.0f;
             }
-            // Generated FPS intentionally remains unavailable until a real inference
-            // backend is connected. Never count copied or repeated capture frames as AI output.
-            g_overlay.Update(g_captureFps, 0.0f, g_captureAgeMs, false);
+            // Generated FPS counts only newly completed RIFE outputs, never copied frames.
+            g_overlay.Update(g_captureFps, g_generatedFps, g_captureAgeMs, g_aiReady);
             const std::wstring error = g_capture.GetError();
             if (!error.empty()) {
                 StopCapture();
