@@ -12,6 +12,8 @@ add_executable(FrameForge WIN32
     src/GameWindow.cpp
     src/Capture.h
     src/Capture.cpp
+    src/PerformanceOverlay.h
+    src/PerformanceOverlay.cpp
 )
 
 target_compile_features(FrameForge PRIVATE cxx_std_20)
