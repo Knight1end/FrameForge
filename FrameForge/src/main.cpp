@@ -1,4 +1,5 @@
 #include <windows.h>
+#include <Xinput.h>
 #include <algorithm>
 #include <chrono>
 #include <cstdint>
@@ -27,6 +28,8 @@ PerformanceOverlay g_overlay;
 std::uint64_t g_lastFrameSequence = 0;
 std::uint64_t g_framesInWindow = 0;
 std::chrono::steady_clock::time_point g_fpsWindowStart{};
+std::chrono::steady_clock::time_point g_controllerChordStart{};
+bool g_controllerChordLatched = false;
 float g_captureFps = 0.0f;
 float g_captureAgeMs = 0.0f;
 
@@ -89,6 +92,37 @@ void StartCapture() {
     EnableWindow(g_stop, TRUE);
     SetStatus(L"Capturing the game client-area crop from its monitor. Keep it unobstructed; overlapped windows may appear.");
     SetTimer(g_main, TIMER_CAPTURE, 33, nullptr);
+}
+
+// XInput shortcut: hold LB + RB + View/Back + Menu/Start for 650 ms.
+// A latch prevents repeated toggles while the chord remains held.
+void PollControllerHotkey() {
+    constexpr WORD chord = XINPUT_GAMEPAD_LEFT_SHOULDER |
+        XINPUT_GAMEPAD_RIGHT_SHOULDER | XINPUT_GAMEPAD_BACK | XINPUT_GAMEPAD_START;
+    bool held = false;
+    for (DWORD index = 0; index < XUSER_MAX_COUNT; ++index) {
+        XINPUT_STATE state{};
+        if (XInputGetState(index, &state) == ERROR_SUCCESS &&
+            (state.Gamepad.wButtons & chord) == chord) {
+            held = true;
+            break;
+        }
+    }
+    if (!held) {
+        g_controllerChordStart = {};
+        g_controllerChordLatched = false;
+        return;
+    }
+    if (g_controllerChordLatched) return;
+    const auto now = std::chrono::steady_clock::now();
+    if (g_controllerChordStart.time_since_epoch().count() == 0) {
+        g_controllerChordStart = now;
+        return;
+    }
+    if (now - g_controllerChordStart >= std::chrono::milliseconds(650)) {
+        g_overlay.Toggle();
+        g_controllerChordLatched = true;
+    }
 }
 
 void PaintPreview(HDC dc) {
@@ -199,6 +233,7 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT message, WPARAM wParam, LPARAM lPara
         break;
     case WM_TIMER:
         if (wParam == TIMER_CAPTURE && g_running) {
+            PollControllerHotkey();
             CaptureFrame next;
             if (g_capture.GetLatestFrame(next) && next.sequence != g_lastFrameSequence) {
                 if (g_lastFrameSequence != 0 && next.sequence > g_lastFrameSequence)
