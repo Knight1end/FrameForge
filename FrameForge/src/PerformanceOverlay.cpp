@@ -121,7 +121,7 @@ void PerformanceOverlay::Paint(HDC dc) {
     SetTextColor(dc, GENERATED);
     std::wstring generated = aiReady_
         ? L"GENERATED  " + std::to_wstring(static_cast<int>(generatedFps_ + 0.5f)) + L" FPS"
-        : L"GENERATED  0 FPS  |  waiting for frames";
+        : L"GENERATED  --  AI ENGINE UNAVAILABLE";
     TextOutW(dc, 12, 52, generated.c_str(), static_cast<int>(generated.size()));
 
     SetTextColor(dc, MUTED);
