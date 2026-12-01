@@ -128,7 +128,7 @@ void PerformanceOverlay::Paint(HDC dc) {
     SetTextColor(dc, MUTED);
     std::wstring age = L"CAPTURE AGE  " + std::to_wstring(captureAgeMs_) + L" ms";
     TextOutW(dc, 12, 72, age.c_str(), static_cast<int>(age.size()));
-    const wchar_t* note = L"FPS history  |  60 samples";
+    const wchar_t* note = L"Controller: hold LB+RB+View+Menu";
     TextOutW(dc, 12, 91, note, lstrlenW(note));
 
     RECT graph{ 12, 110, 288, 163 };
