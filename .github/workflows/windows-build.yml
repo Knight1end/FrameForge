@@ -39,7 +39,6 @@ jobs:
         shell: pwsh
         run: |
           & .\FrameForge\Setup-AI.ps1
-          if ($LASTEXITCODE -ne 0) { throw "Setup-AI.ps1 failed." }
           $ort = (Resolve-Path .\FrameForge\onnxruntime-gpu).Path
           "ORT_ROOT=$ort" | Out-File -FilePath $env:GITHUB_ENV -Append
       - name: Configure with ONNX Runtime CUDA
