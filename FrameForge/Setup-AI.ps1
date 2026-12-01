@@ -1,6 +1,6 @@
 $ErrorActionPreference = "Stop"
 $root = $PSScriptRoot
-$ortVersion = "1.26.0"
+$ortVersion = "1.27.0"
 $modelSha256 = "76e4cef9ab42fa7dd4e8f6e4aba47462051e3faa969e4bca6479784fbab0ac6f"
 $ortDir = Join-Path $root "onnxruntime-gpu"
 $modelDir = Join-Path $root "models"
@@ -20,11 +20,13 @@ $cudnnRoots = @()
 if ($env:CUDNN_ROOT) { $cudnnRoots += $env:CUDNN_ROOT }
 if ($env:CUDA_PATH) { $cudnnRoots += $env:CUDA_PATH }
 foreach ($rootPath in ($cudnnRoots | Select-Object -Unique)) {
-    $candidate = Join-Path $rootPath "bin"
-    if (Test-Path (Join-Path $candidate "cudnn64_9.dll")) {
-        $cudnnBin = $candidate
-        break
+    foreach ($candidate in @((Join-Path $rootPath "bin"), (Join-Path $rootPath "bin\x64"))) {
+        if (Test-Path (Join-Path $candidate "cudnn64_9.dll")) {
+            $cudnnBin = $candidate
+            break
+        }
     }
+    if ($cudnnBin) { break }
 }
 if (-not $cudaBin) { Write-Warning "CUDA_PATH/bin was not found. Install CUDA Toolkit 13.x first." }
 if (-not $cudnnBin) { Write-Warning "cuDNN 9 DLL cudnn64_9.dll was not found. Install cuDNN 9 and set CUDNN_ROOT." }
