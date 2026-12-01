@@ -10,10 +10,15 @@ FrameForge is a C++20 Windows application being developed toward real-time game 
 - Crops the captured desktop image to the selected window's client-area bounds (excluding title bar and non-client borders).
 - Displays a live preview and reports capture errors.
 - F2 global hotkey toggles a small, click-through performance overlay.
+- XInput gamepads can toggle the overlay by holding LB + RB + View/Back + Menu/Start together for 650 ms; the chord is edge-triggered and must be released before it can toggle again. It is polled only while capture is active.
 - Overlay follows the selected game client area and hides when another application is foreground (Alt+Tab); its visibility is refreshed by the UI timer.
 - Capture FPS is counted only when a new Desktop Duplication frame sequence arrives, avoiding repeated-frame inflation.
 - Overlay includes a 60-sample graph for capture and generated FPS, plus capture-to-UI age telemetry. The age starts after the CPU preview copy completes; it is not end-to-end display latency.
 - Writes crash diagnostics to `crash.log`.
+
+## Controller support
+
+The shortcut uses Windows XInput and targets Xbox-compatible controllers and devices exposing an XInput interface. It checks all four XInput user slots. The four-button hold reduces accidental activation, but games may still bind those buttons; configurable remapping and non-XInput backends (including native PlayStation HID/Steam Input integration) remain future work.
 
 ## Important capture limitations
 This is the first capture milestone, not a finished frame-generation product:
