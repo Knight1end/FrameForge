@@ -209,7 +209,8 @@ void PaintPreview(HDC dc) {
         RestoreDC(dc, saved);
 
     const std::wstring size = std::to_wstring(previewFrame.width) + L" x " +
-        std::to_wstring(previewFrame.height) + L"  |  AI-generated midpoint preview";
+        std::to_wstring(previewFrame.height) +
+        (g_generatedFrame.bgra.empty() ? L"  |  Capture preview" : L"  |  AI-generated midpoint preview");
     TextOutW(dc, 488, 602, size.c_str(), static_cast<int>(size.size()));
 }
 
