@@ -46,3 +46,12 @@ if(ORT_INCLUDE_DIR AND ORT_LIBRARY)
 else()
     message(WARNING "ONNX Runtime GPU package not found. FrameForge will build in capture-only mode. Run Setup-AI.ps1 and reconfigure.")
 endif()
+
+# Place the separately downloaded RIFE model beside the executable when present.
+set(FRAMEFORGE_RIFE_MODEL "${CMAKE_CURRENT_SOURCE_DIR}/models/rife49.onnx")
+if(EXISTS "${FRAMEFORGE_RIFE_MODEL}")
+    add_custom_command(TARGET FrameForge POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E make_directory "$<TARGET_FILE_DIR:FrameForge>/models"
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different
+            "${FRAMEFORGE_RIFE_MODEL}" "$<TARGET_FILE_DIR:FrameForge>/models/rife49.onnx")
+endif()
