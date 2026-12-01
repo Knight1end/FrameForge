@@ -42,7 +42,8 @@ private:
     CaptureFrame pending_;
     CaptureFrame previous_;
     CaptureFrame latestOutput_;
-    std::uint64_t outputSequence_ = 0;
+    std::uint64_t nextOutputSequence_ = 0;
+    std::uint64_t lastReadSequence_ = 0;
     float latestInferenceMs_ = 0.0f;
     std::wstring status_;
 };
