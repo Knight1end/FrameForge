@@ -78,7 +78,8 @@ bool FrameInterpolationEngine::Start(const std::wstring& modelPath, bool require
         worker_=std::thread(&FrameInterpolationEngine::Worker,this);
         return true;
     } catch (const Ort::Exception& e) {
-        error=L"ONNX Runtime: " + std::wstring(e.what(),e.what()+strlen(e.what()));
+        const std::string message=e.what();
+        error=L"ONNX Runtime: " + std::wstring(message.begin(),message.end());
     } catch (const std::exception& e) {
         const std::string message=e.what();
         error=L"RIFE model validation: " + std::wstring(message.begin(),message.end());
@@ -99,7 +100,7 @@ void FrameInterpolationEngine::Stop() {
     session_.reset(); env_.reset();
 #endif
     std::lock_guard lock(mutex_);
-    pending_={}; previous_={}; latestOutput_={}; outputSequence_=0;
+    pending_={}; previous_={}; latestOutput_={}; nextOutputSequence_=0; lastReadSequence_=0;
 }
 
 void FrameInterpolationEngine::Submit(const CaptureFrame& frame) {
