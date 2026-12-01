@@ -75,6 +75,7 @@ if (-not (Test-Path $ortHeader) -or -not (Test-Path $ortLib) -or -not (Test-Path
         Copy-Item $cudaFactoryHeader.FullName (Join-Path $includeDir "cuda_provider_factory.h") -Force
     }
     Copy-Item (Join-Path $nativeRoot "*") $libDir -Recurse -Force
+    Get-ChildItem $unpacked -File | Where-Object { $_.Name -match "^(LICENSE|ThirdPartyNotices)" } | Copy-Item -Destination $stageSdk -Force
     if (-not (Test-Path (Join-Path $libDir "onnxruntime.lib")) -or
         -not (Test-Path (Join-Path $libDir "onnxruntime.dll")) -or
         -not (Test-Path (Join-Path $libDir "onnxruntime_providers_cuda.dll"))) {
