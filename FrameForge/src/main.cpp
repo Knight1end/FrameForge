@@ -84,7 +84,7 @@ void StartCapture() {
     g_fpsWindowStart = std::chrono::steady_clock::now();
     EnableWindow(g_start, FALSE);
     EnableWindow(g_stop, TRUE);
-    SetStatus(L"Starting desktop capture. Keep the game visible and unobstructed.");
+    SetStatus(L"Capturing the game client-area crop from its monitor. Keep it unobstructed; overlapped windows may appear.");
     SetTimer(g_main, TIMER_CAPTURE, 33, nullptr);
 }
 
@@ -274,6 +274,9 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT message, WPARAM wParam, LPARAM lPara
 }
 
 int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int showCommand) {
+    // Keep window/client coordinates and DXGI desktop coordinates in the same
+    // physical-pixel space on mixed-DPI multi-monitor desktops.
+    SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
     InstallCrashLogging();
     const wchar_t CLASS_NAME[] = L"FrameForgeMainWindow";
     WNDCLASSEXW wc{};
