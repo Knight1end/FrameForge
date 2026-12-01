@@ -45,26 +45,28 @@ bool FrameInterpolationEngine::Start(const std::wstring& modelPath, bool require
         bool img0=false, img1=false, timestep=false, output=false;
         for (size_t i=0;i<session_->GetInputCount();++i) {
             auto name=session_->GetInputNameAllocated(i,allocator);
+            const std::string inputName = name.get();
             auto info=session_->GetInputTypeInfo(i).GetTensorTypeAndShapeInfo();
             if (info.GetElementType()!=ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT)
                 throw std::runtime_error("RIFE inputs must be float32 tensors.");
             const auto shape=info.GetShape();
-            if (name.get()=="img0" || name.get()=="img1") {
+            if (inputName=="img0" || inputName=="img1") {
                 if (shape.size()!=4 || (shape[1]>0 && shape[1]!=3))
                     throw std::runtime_error("RIFE image inputs must have NCHW shape [1,3,H,W].");
-                if (name.get()=="img0") img0=true; else img1=true;
-            } else if (name.get()=="timestep") {
+                if (inputName=="img0") img0=true; else img1=true;
+            } else if (inputName=="timestep") {
                 if (shape.size()!=1)
                     throw std::runtime_error("RIFE v4.9 timestep input must be rank 1.");
                 timestep=true;
             }
         }
         auto outputName=session_->GetOutputNameAllocated(0,allocator);
+        const std::string outputTensorName = outputName.get();
         auto outputInfo=session_->GetOutputTypeInfo(0).GetTensorTypeAndShapeInfo();
         if (outputInfo.GetElementType()!=ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT ||
             outputInfo.GetShape().size()!=4)
             throw std::runtime_error("RIFE output must be a float32 NCHW tensor.");
-        output=(outputName.get()=="output" || outputName.get()=="frame");
+        output=(outputTensorName=="output" || outputTensorName=="frame");
         if (!img0 || !img1 || !timestep || !output)
             throw std::runtime_error("Model tensor names do not match supported RIFE schema (img0, img1, timestep -> output/frame).");
 
@@ -84,6 +86,7 @@ bool FrameInterpolationEngine::Start(const std::wstring& modelPath, bool require
         const std::string message=e.what();
         error=L"RIFE model validation: " + std::wstring(message.begin(),message.end());
     }
+    running_=false;
     session_.reset(); env_.reset();
     { std::lock_guard lock(mutex_); status_=error; }
     ready_=false;
