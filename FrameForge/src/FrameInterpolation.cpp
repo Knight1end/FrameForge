@@ -32,7 +32,7 @@ void ConfigureCudaDllSearchPath() {
     SetDefaultDllDirectories(LOAD_LIBRARY_SEARCH_DEFAULT_DIRS | LOAD_LIBRARY_SEARCH_USER_DIRS);
     wchar_t value[32767]{};
     DWORD n = GetEnvironmentVariableW(L"CUDA_PATH", value, static_cast<DWORD>(std::size(value)));
-    if (n && n < std::size(value)) AddRuntimeDllDirectory(std::wstring(value) + L"\\bin");
+    if (n && n < std::size(value)) {\n        const std::filesystem::path cudaRoot(value);\n        AddRuntimeDllDirectory((cudaRoot / L"bin").wstring());\n        AddRuntimeDllDirectory((cudaRoot / L"bin\\x64").wstring());\n    }
 
     n = GetEnvironmentVariableW(L"CUDNN_ROOT", value, static_cast<DWORD>(std::size(value)));
     if (n && n < std::size(value)) {
