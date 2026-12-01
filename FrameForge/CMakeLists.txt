@@ -12,6 +12,8 @@ add_executable(FrameForge WIN32
     src/GameWindow.cpp
     src/Capture.h
     src/Capture.cpp
+    src/FrameInterpolation.h
+    src/FrameInterpolation.cpp
     src/PerformanceOverlay.h
     src/PerformanceOverlay.cpp
 )
@@ -19,3 +21,28 @@ add_executable(FrameForge WIN32
 target_compile_features(FrameForge PRIVATE cxx_std_20)
 target_compile_definitions(FrameForge PRIVATE UNICODE _UNICODE WIN32_LEAN_AND_MEAN NOMINMAX WINVER=0x0A00 _WIN32_WINNT=0x0A00)
 target_link_libraries(FrameForge PRIVATE user32 gdi32 dwmapi d3d11 dxgi xinput9_1_0)
+
+# Optional native ONNX Runtime CUDA integration. Setup-AI.ps1 downloads the
+# official GPU package; builds without it remain capture-only and say so clearly.
+set(FRAMEFORGE_ORT_ROOT "$ENV{ORT_ROOT}" CACHE PATH "ONNX Runtime GPU package root")
+if(NOT FRAMEFORGE_ORT_ROOT)
+    set(FRAMEFORGE_ORT_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/onnxruntime-gpu")
+endif()
+find_path(ORT_INCLUDE_DIR onnxruntime_cxx_api.h
+    PATHS "${FRAMEFORGE_ORT_ROOT}/include" NO_DEFAULT_PATH)
+find_library(ORT_LIBRARY onnxruntime
+    PATHS "${FRAMEFORGE_ORT_ROOT}/lib" NO_DEFAULT_PATH)
+if(ORT_INCLUDE_DIR AND ORT_LIBRARY)
+    target_include_directories(FrameForge PRIVATE "${ORT_INCLUDE_DIR}")
+    target_link_libraries(FrameForge PRIVATE "${ORT_LIBRARY}")
+    target_compile_definitions(FrameForge PRIVATE FRAMEFORGE_WITH_ONNXRUNTIME=1)
+    file(GLOB ORT_RUNTIME_DLLS "${FRAMEFORGE_ORT_ROOT}/lib/*.dll")
+    if(ORT_RUNTIME_DLLS)
+        add_custom_command(TARGET FrameForge POST_BUILD
+            COMMAND ${CMAKE_COMMAND} -E copy_if_different
+                ${ORT_RUNTIME_DLLS} $<TARGET_FILE_DIR:FrameForge>)
+    endif()
+    message(STATUS "FrameForge: ONNX Runtime found; RIFE CUDA inference enabled")
+else()
+    message(WARNING "ONNX Runtime GPU package not found. FrameForge will build in capture-only mode. Run Setup-AI.ps1 and reconfigure.")
+endif()
