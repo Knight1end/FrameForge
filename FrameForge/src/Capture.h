@@ -7,6 +7,8 @@
 #include <thread>
 #include <vector>
 
+struct ID3D11Texture2D;
+
 struct CaptureFrame {
     int width = 0;
     int height = 0;
@@ -24,6 +26,9 @@ public:
     bool Start(HWND targetWindow);
     void Stop();
     bool GetLatestFrame(CaptureFrame& frame);
+    // Returns an AddRef'd GPU-resident BGRA8 texture for a downstream D3D11/CUDA backend.
+    // The caller must Release() it. Returns false when no compatible frame is available.
+    bool GetLatestGpuTexture(ID3D11Texture2D** texture);
     std::wstring GetError();
 
 private:
@@ -34,6 +39,7 @@ private:
     std::mutex frameMutex_;
     std::mutex errorMutex_;
     CaptureFrame latestFrame_;
+    ID3D11Texture2D* latestGpuFrame_ = nullptr;
     std::uint64_t nextSequence_ = 0;
     std::wstring error_;
 };
