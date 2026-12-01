@@ -1,6 +1,6 @@
 $ErrorActionPreference = "Stop"
 $root = $PSScriptRoot
-$ortVersion = "1.28.3"
+$ortVersion = "1.26.0"
 $ortDir = Join-Path $root "onnxruntime-gpu"
 $modelDir = Join-Path $root "models"
 New-Item -ItemType Directory -Force -Path $modelDir | Out-Null
@@ -30,8 +30,8 @@ if (-not $cudnnBin) { Write-Warning "cuDNN 9 DLL cudnn64_9.dll was not found. In
 
 $ortHeader = Join-Path $ortDir "include\onnxruntime_cxx_api.h"
 if (-not (Test-Path $ortHeader)) {
-    $zip = Join-Path $env:TEMP "onnxruntime-win-x64-gpu-$ortVersion.zip"
-    $url = "https://github.com/microsoft/onnxruntime/releases/download/v$ortVersion/onnxruntime-win-x64-gpu-$ortVersion.zip"
+    $zip = Join-Path $env:TEMP "onnxruntime-win-x64-gpu_cuda13-$ortVersion.zip"
+    $url = "https://github.com/microsoft/onnxruntime/releases/download/v$ortVersion/onnxruntime-win-x64-gpu_cuda13-$ortVersion.zip"
     Write-Host "Downloading ONNX Runtime $ortVersion GPU package..."
     Invoke-WebRequest -Uri $url -OutFile $zip
     if (Test-Path $ortDir) { Remove-Item -Recurse -Force $ortDir }
