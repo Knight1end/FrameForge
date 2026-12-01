@@ -1,0 +1,215 @@
+#include "FrameInterpolation.h"
+
+#include <algorithm>
+#include <chrono>
+#include <filesystem>
+#include <vector>
+
+#ifdef FRAMEFORGE_WITH_ONNXRUNTIME
+#include <cuda_provider_factory.h>
+#endif
+
+FrameInterpolationEngine::~FrameInterpolationEngine() { Stop(); }
+
+bool FrameInterpolationEngine::Start(const std::wstring& modelPath, bool requireCuda,
+                                     std::wstring& error) {
+    Stop();
+#ifndef FRAMEFORGE_WITH_ONNXRUNTIME
+    (void)modelPath; (void)requireCuda;
+    error = L"FrameForge was built without ONNX Runtime. Run Setup-FrameForge.ps1 and rebuild.";
+    std::lock_guard lock(mutex_);
+    status_ = error;
+    return false;
+#else
+    try {
+        if (!std::filesystem::exists(modelPath)) {
+            error = L"RIFE model not found: " + modelPath + L". Run Setup-FrameForge.ps1.";
+            std::lock_guard lock(mutex_); status_ = error; return false;
+        }
+        env_ = std::make_unique<Ort::Env>(ORT_LOGGING_LEVEL_WARNING, "FrameForge-RIFE");
+        Ort::SessionOptions options;
+        options.SetGraphOptimizationLevel(GraphOptimizationLevel::ORT_ENABLE_ALL);
+        options.SetIntraOpNumThreads(1);
+        options.SetInterOpNumThreads(1);
+        if (requireCuda) {
+            Ort::ThrowOnError(OrtSessionOptionsAppendExecutionProvider_CUDA(options, 0));
+        }
+        session_ = std::make_unique<Ort::Session>(*env_, modelPath.c_str(), options);
+
+        Ort::AllocatorWithDefaultOptions allocator;
+        if (session_->GetInputCount() != 3 || session_->GetOutputCount() != 1)
+            throw std::runtime_error("Expected RIFE model with 3 inputs and 1 output.");
+        bool img0=false, img1=false, timestep=false, output=false;
+        for (size_t i=0;i<session_->GetInputCount();++i) {
+            auto name=session_->GetInputNameAllocated(i,allocator);
+            auto info=session_->GetInputTypeInfo(i).GetTensorTypeAndShapeInfo();
+            if (info.GetElementType()!=ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT)
+                throw std::runtime_error("RIFE inputs must be float32 tensors.");
+            const auto shape=info.GetShape();
+            if (name.get()=="img0" || name.get()=="img1") {
+                if (shape.size()!=4 || (shape[1]>0 && shape[1]!=3))
+                    throw std::runtime_error("RIFE image inputs must have NCHW shape [1,3,H,W].");
+                if (name.get()=="img0") img0=true; else img1=true;
+            } else if (name.get()=="timestep") {
+                if (shape.size()!=1 && shape.size()!=4)
+                    throw std::runtime_error("RIFE timestep input must be rank 1 or rank 4.");
+                timestep=true;
+            }
+        }
+        auto outputName=session_->GetOutputNameAllocated(0,allocator);
+        auto outputInfo=session_->GetOutputTypeInfo(0).GetTensorTypeAndShapeInfo();
+        if (outputInfo.GetElementType()!=ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT ||
+            outputInfo.GetShape().size()!=4)
+            throw std::runtime_error("RIFE output must be a float32 NCHW tensor.");
+        output=(outputName.get()=="output" || outputName.get()=="frame");
+        if (!img0 || !img1 || !timestep || !output)
+            throw std::runtime_error("Model tensor names do not match supported RIFE schema (img0, img1, timestep -> output/frame).");
+
+        running_=true;
+        ready_=true;
+        {
+            std::lock_guard lock(mutex_);
+            pending_={}; previous_={}; latestOutput_={}; outputSequence_=0;
+            status_=L"RIFE 4.9 loaded. CUDA execution provider selected.";
+        }
+        worker_=std::thread(&FrameInterpolationEngine::Worker,this);
+        return true;
+    } catch (const Ort::Exception& e) {
+        error=L"ONNX Runtime: " + std::wstring(e.what(),e.what()+strlen(e.what()));
+    } catch (const std::exception& e) {
+        const std::string message=e.what();
+        error=L"RIFE model validation: " + std::wstring(message.begin(),message.end());
+    }
+    session_.reset(); env_.reset();
+    { std::lock_guard lock(mutex_); status_=error; }
+    ready_=false;
+    return false;
+#endif
+}
+
+void FrameInterpolationEngine::Stop() {
+    running_=false;
+    cv_.notify_all();
+    if(worker_.joinable()) worker_.join();
+    ready_=false;
+#ifdef FRAMEFORGE_WITH_ONNXRUNTIME
+    session_.reset(); env_.reset();
+#endif
+    std::lock_guard lock(mutex_);
+    pending_={}; previous_={}; latestOutput_={}; outputSequence_=0;
+}
+
+void FrameInterpolationEngine::Submit(const CaptureFrame& frame) {
+    if(!ready_ || frame.bgra.empty()) return;
+    {
+        std::lock_guard lock(mutex_);
+        // Latest-frame-wins queue: drop stale work rather than accumulating latency.
+        pending_=frame;
+    }
+    cv_.notify_one();
+}
+
+bool FrameInterpolationEngine::GetLatestFrame(CaptureFrame& frame,float& inferenceMs) {
+    std::lock_guard lock(mutex_);
+    if(latestOutput_.bgra.empty() || latestOutput_.sequence==outputSequence_) return false;
+    frame=latestOutput_;
+    inferenceMs=latestInferenceMs_;
+    outputSequence_=latestOutput_.sequence;
+    return true;
+}
+
+std::wstring FrameInterpolationEngine::GetStatus() {
+    std::lock_guard lock(mutex_);
+    return status_;
+}
+
+void FrameInterpolationEngine::Worker() {
+    while(running_) {
+        CaptureFrame current;
+        {
+            std::unique_lock lock(mutex_);
+            cv_.wait(lock,[&]{return !running_ || !pending_.bgra.empty();});
+            if(!running_) break;
+            current=std::move(pending_);
+            pending_={};
+        }
+        if(!previous_.bgra.empty() && previous_.width==current.width &&
+           previous_.height==current.height && current.sequence>previous_.sequence+0) {
+            CaptureFrame generated;
+            float ms=0.0f;
+            std::wstring error;
+#ifdef FRAMEFORGE_WITH_ONNXRUNTIME
+            if(RunRife(previous_,current,generated,ms,error)) {
+                std::lock_guard lock(mutex_);
+                generated.sequence=++outputSequence_ + 1;
+                latestOutput_=std::move(generated);
+                latestInferenceMs_=ms;
+                status_=L"RIFE interpolation active (CUDA).";
+            } else if(!error.empty()) {
+                std::lock_guard lock(mutex_); status_=error;
+            }
+#endif
+        }
+        previous_=std::move(current);
+    }
+}
+
+#ifdef FRAMEFORGE_WITH_ONNXRUNTIME
+bool FrameInterpolationEngine::RunRife(const CaptureFrame& a,const CaptureFrame& b,
+                                        CaptureFrame& out,float& elapsedMs,std::wstring& error) {
+    using clock=std::chrono::steady_clock;
+    const auto started=clock::now();
+    try {
+        const int width=a.width,height=a.height;
+        const int paddedW=(width+63)&~63, paddedH=(height+63)&~63;
+        const size_t plane=static_cast<size_t>(paddedW)*paddedH;
+        std::vector<float> input0(plane*3),input1(plane*3);
+        auto pack=[&](const CaptureFrame& src,std::vector<float>& dst) {
+            for(int y=0;y<paddedH;++y) for(int x=0;x<paddedW;++x) {
+                const int sx=(std::min)(x,width-1), sy=(std::min)(y,height-1);
+                const auto* px=src.bgra.data()+(static_cast<size_t>(sy)*width+sx)*4;
+                const size_t i=static_cast<size_t>(y)*paddedW+x;
+                dst[i]=px[2]/255.0f; dst[plane+i]=px[1]/255.0f; dst[plane*2+i]=px[0]/255.0f;
+            }
+        };
+        pack(a,input0); pack(b,input1);
+        const std::array<int64_t,4> imageShape{1,3,paddedH,paddedW};
+        const std::array<int64_t,1> timeShape{1};
+        float timestep=0.5f;
+        auto memory=Ort::MemoryInfo::CreateCpu(OrtArenaAllocator,OrtMemTypeDefault);
+        std::vector<Ort::Value> inputs;
+        inputs.emplace_back(Ort::Value::CreateTensor<float>(memory,input0.data(),input0.size(),imageShape.data(),imageShape.size()));
+        inputs.emplace_back(Ort::Value::CreateTensor<float>(memory,input1.data(),input1.size(),imageShape.data(),imageShape.size()));
+        inputs.emplace_back(Ort::Value::CreateTensor<float>(memory,&timestep,1,timeShape.data(),timeShape.size()));
+        const char* names[]={"img0","img1","timestep"};
+        Ort::AllocatorWithDefaultOptions allocator;
+        auto outName=session_->GetOutputNameAllocated(0,allocator);
+        const char* outputs[]={outName.get()};
+        auto result=session_->Run(Ort::RunOptions{nullptr},names,inputs.data(),inputs.size(),outputs,1);
+        auto info=result[0].GetTensorTypeAndShapeInfo();
+        auto shape=info.GetShape();
+        if(shape.size()!=4 || shape[0]!=1 || shape[1]!=3 ||
+           shape[2]<height || shape[3]<width)
+            throw std::runtime_error("RIFE returned an unexpected output tensor shape.");
+        const float* data=result[0].GetTensorData<float>();
+        const size_t outPlane=static_cast<size_t>(shape[2])*shape[3];
+        out.width=width; out.height=height;
+        out.bgra.resize(static_cast<size_t>(width)*height*4);
+        for(int y=0;y<height;++y) for(int x=0;x<width;++x) {
+            const size_t i=static_cast<size_t>(y)*shape[3]+x;
+            auto* px=out.bgra.data()+(static_cast<size_t>(y)*width+x)*4;
+            px[0]=static_cast<uint8_t>(std::clamp(data[outPlane*2+i],0.0f,1.0f)*255.0f+0.5f);
+            px[1]=static_cast<uint8_t>(std::clamp(data[outPlane+i],0.0f,1.0f)*255.0f+0.5f);
+            px[2]=static_cast<uint8_t>(std::clamp(data[i],0.0f,1.0f)*255.0f+0.5f);
+            px[3]=255;
+        }
+        elapsedMs=std::chrono::duration<float,std::milli>(clock::now()-started).count();
+        return true;
+    } catch(const Ort::Exception& e) {
+        const std::string m=e.what(); error=L"Inference failed: "+std::wstring(m.begin(),m.end());
+    } catch(const std::exception& e) {
+        const std::string m=e.what(); error=L"Inference failed: "+std::wstring(m.begin(),m.end());
+    }
+    return false;
+}
+#endif
