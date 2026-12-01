@@ -3,6 +3,7 @@
 #include <d3d11.h>
 #include <dxgi1_2.h>
 #include <algorithm>
+#include <chrono>
 #include <cstdint>
 #include <utility>
 
@@ -329,6 +330,9 @@ void CaptureSession::Run(HWND targetWindow) {
                 {
                     std::lock_guard lock(frameMutex_);
                     frame.sequence = frameSequence;
+                    frame.captureTimestampNs = static_cast<std::uint64_t>(
+                        std::chrono::duration_cast<std::chrono::nanoseconds>(
+                            std::chrono::steady_clock::now().time_since_epoch()).count());
                     latestFrame_ = std::move(frame);
                 }
             }
