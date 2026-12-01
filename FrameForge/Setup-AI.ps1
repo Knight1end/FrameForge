@@ -9,6 +9,25 @@ Write-Host "FrameForge AI dependency setup" -ForegroundColor Cyan
 Write-Host "Downloads ONNX Runtime CUDA and the MIT-licensed RIFE 4.9 ONNX model."
 Write-Host "CUDA Toolkit 13.x and cuDNN 9.x must already be installed."
 
+$cudaBin = $null
+if ($env:CUDA_PATH) {
+    $candidate = Join-Path $env:CUDA_PATH "bin"
+    if (Test-Path $candidate) { $cudaBin = $candidate }
+}
+$cudnnBin = $null
+$cudnnRoots = @()
+if ($env:CUDNN_ROOT) { $cudnnRoots += $env:CUDNN_ROOT }
+if ($env:CUDA_PATH) { $cudnnRoots += $env:CUDA_PATH }
+foreach ($rootPath in ($cudnnRoots | Select-Object -Unique)) {
+    $candidate = Join-Path $rootPath "bin"
+    if (Test-Path (Join-Path $candidate "cudnn64_9.dll")) {
+        $cudnnBin = $candidate
+        break
+    }
+}
+if (-not $cudaBin) { Write-Warning "CUDA_PATH/bin was not found. Install CUDA Toolkit 13.x first." }
+if (-not $cudnnBin) { Write-Warning "cuDNN 9 DLL cudnn64_9.dll was not found. Install cuDNN 9 and set CUDNN_ROOT." }
+
 $ortHeader = Join-Path $ortDir "include\onnxruntime_cxx_api.h"
 if (-not (Test-Path $ortHeader)) {
     $zip = Join-Path $env:TEMP "onnxruntime-win-x64-gpu-$ortVersion.zip"
@@ -38,6 +57,18 @@ if ($actual -ne "$sha") {
     throw "RIFE model SHA-256 mismatch. Expected $sha but received $actual"
 }
 Write-Host "RIFE model verified (SHA-256 $sha)." -ForegroundColor Green
+
+# Persist runtime search paths for launching FrameForge later from Explorer.
+$userPath = [Environment]::GetEnvironmentVariable("Path", "User")
+$pathItems = @()
+if ($userPath) { $pathItems += $userPath -split ";" }
+foreach ($runtimeBin in @($cudaBin, $cudnnBin)) {
+    if ($runtimeBin -and $pathItems -notcontains $runtimeBin) { $pathItems += $runtimeBin }
+}
+if ($pathItems.Count -gt 0) {
+    [Environment]::SetEnvironmentVariable("Path", ($pathItems -join ";"), "User")
+    $env:Path = ($pathItems -join ";") + ";" + $env:Path
+}
 Write-Host ""
 Write-Host "Next: ensure CUDA 13.x and cuDNN 9.x DLLs are available on PATH."
 Write-Host "Then rebuild: cmake -S . -B build -A x64 ; cmake --build build --config Release"
