@@ -35,37 +35,13 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Download and stage ONNX Runtime CUDA 13 NuGet SDK
+      - name: Install inference dependencies (NuGet + RIFE)
         shell: pwsh
         run: |
-          $version = "1.32.0"
-          $expected = "485c1af4e5719d7336c2f1cdf6d3342a3fcec88d3bad9621e33a283fff77c4c7"
-          $package = "$env:TEMP\ort-gpu-windows.nupkg"
-          $url = "https://api.nuget.org/v3-flatcontainer/microsoft.ml.onnxruntime.gpu.windows/$version/microsoft.ml.onnxruntime.gpu.windows.$version.nupkg"
-          Invoke-WebRequest -Uri $url -OutFile $package
-          $actual = (Get-FileHash $package -Algorithm SHA256).Hash.ToLowerInvariant()
-          if ($actual -ne $expected) { throw "ONNX Runtime package SHA-256 mismatch: $actual" }
-          $unpacked = "$env:RUNNER_TEMP\ort-package"
-          Expand-Archive -Path $package -DestinationPath $unpacked -Force
-          $headers = Join-Path $unpacked "buildTransitive\native\include"
-          if (-not (Test-Path $headers)) { $headers = Join-Path $unpacked "build\native\include" }
-          $native = Join-Path $unpacked "runtimes\win-x64\native"
-          if (-not (Test-Path $headers) -or -not (Test-Path $native)) { throw "NuGet native package layout missing." }
-          $sdk = "$env:RUNNER_TEMP\ort-sdk"
-          $include = Join-Path $sdk "include"
-          $lib = Join-Path $sdk "lib"
-          New-Item -ItemType Directory -Force -Path $include,$lib | Out-Null
-          Get-ChildItem $headers -Filter "*.h" -File -Recurse | ForEach-Object {
-            $relative = $_.FullName.Substring($headers.Length).TrimStart('\','/')
-            $destination = Join-Path $include $relative
-            New-Item -ItemType Directory -Force -Path (Split-Path $destination) | Out-Null
-            Copy-Item $_.FullName $destination -Force
-          }
-          $cudaHeader = Get-ChildItem $headers -Filter "cuda_provider_factory.h" -File -Recurse | Select-Object -First 1
-          if ($cudaHeader) { Copy-Item $cudaHeader.FullName (Join-Path $include "cuda_provider_factory.h") -Force }
-          Copy-Item (Join-Path $native "*") $lib -Recurse -Force
-          if (-not (Test-Path (Join-Path $lib "onnxruntime.lib")) -or -not (Test-Path (Join-Path $lib "onnxruntime_providers_cuda.dll"))) { throw "ONNX Runtime CUDA SDK staging incomplete." }
-          "ORT_ROOT=$sdk" | Out-File -FilePath $env:GITHUB_ENV -Append
+          & .\FrameForge\Setup-AI.ps1
+          if ($LASTEXITCODE -ne 0) { throw "Setup-AI.ps1 failed." }
+          $ort = (Resolve-Path .\FrameForge\onnxruntime-gpu).Path
+          "ORT_ROOT=$ort" | Out-File -FilePath $env:GITHUB_ENV -Append
       - name: Configure with ONNX Runtime CUDA
         run: cmake -S FrameForge -B build-onnx -A x64 -DFRAMEFORGE_ORT_ROOT="$env:ORT_ROOT"
       - name: Build RIFE inference integration
