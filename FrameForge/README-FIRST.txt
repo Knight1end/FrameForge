@@ -17,6 +17,6 @@ NOT INCLUDED
 CUDA Toolkit and cuDNN are NVIDIA prerequisites and are not bundled. The NVIDIA display driver by itself is not sufficient for the ONNX Runtime CUDA provider. TensorRT is not required.
 
 PATH SETUP
-The launcher automatically adds %CUDA_PATH%\bin and %CUDNN_ROOT%\bin (or bin\x64) for that launch. If CUDA_PATH is not set, add your CUDA Toolkit 13.x bin folder to PATH. If cuDNN is extracted separately, set CUDNN_ROOT to the folder containing its include and bin folders.
+The launcher adds both %CUDA_PATH%\bin and %CUDA_PATH%\bin\x64 when present. It supports CUDNN_ROOT folders with bin, bin\x64, or bin\13.5\x64 layouts. It also automatically detects NVIDIA's standard installation layout at %ProgramFiles%\NVIDIA\CUDNN\v*\bin\13.5\x64, including the v9.28 layout. No manual DLL copying or Nsight installation is required.
 
 This build generates RIFE midpoint frames in the FrameForge preview. It does not insert generated frames into games or increase in-game FPS yet.
