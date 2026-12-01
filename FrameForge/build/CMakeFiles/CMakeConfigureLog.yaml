@@ -1,0 +1,974 @@
+
+---
+events:
+  -
+    kind: "message-v1"
+    backtrace:
+      - "C:/cmake/share/cmake-4.5/Modules/CMakeDetermineSystem.cmake:220 (message)"
+      - "CMakeLists.txt:2 (project)"
+    message: |
+      The system is: Windows - 10.0.19045 - AMD64
+  -
+    kind: "find-v1"
+    backtrace:
+      - "C:/cmake/share/cmake-4.5/Modules/CMakeDetermineCompilerId.cmake:541 (find_file)"
+      - "C:/cmake/share/cmake-4.5/Modules/CMakeDetermineCompilerId.cmake:583 (CMAKE_DETERMINE_COMPILER_ID_WRITE)"
+      - "C:/cmake/share/cmake-4.5/Modules/CMakeDetermineCompilerId.cmake:8 (CMAKE_DETERMINE_COMPILER_ID_BUILD)"
+      - "C:/cmake/share/cmake-4.5/Modules/CMakeDetermineCompilerId.cmake:64 (__determine_compiler_id_test)"
+      - "C:/cmake/share/cmake-4.5/Modules/CMakeDetermineCXXCompiler.cmake:125 (CMAKE_DETERMINE_COMPILER_ID)"
+      - "CMakeLists.txt:2 (project)"
+    mode: "file"
+    variable: "src_in"
+    description: "Path to a file."
+    settings:
+      SearchFramework: "NEVER"
+      SearchAppBundle: "NEVER"
+      CMAKE_FIND_USE_CMAKE_PATH: true
+      CMAKE_FIND_USE_CMAKE_ENVIRONMENT_PATH: true
+      CMAKE_FIND_USE_SYSTEM_ENVIRONMENT_PATH: true
+      CMAKE_FIND_USE_CMAKE_SYSTEM_PATH: true
+      CMAKE_FIND_USE_INSTALL_PREFIX: true
+    names:
+      - "CMakeCXXCompilerId.cpp.in"
+    candidate_directories:
+      - "C:/cmake/share/cmake-4.5/Modules/"
+    found: "C:/cmake/share/cmake-4.5/Modules/CMakeCXXCompilerId.cpp.in"
+    search_context:
+      ENV{PATH}:
+        - "C:\\Program Files (x86)\\Common Files\\Oracle\\Java\\javapath"
+        - "C:\\Program Files (x86)\\Common Files\\Intel\\Shared Libraries\\redist\\intel64_win\\compiler"
+        - "C:\\Windows\\system32"
+        - "C:\\Windows"
+        - "C:\\Windows\\System32\\Wbem"
+        - "C:\\Windows\\System32\\WindowsPowerShell\\v1.0"
+        - "C:\\Windows\\System32\\OpenSSH"
+        - "C:\\Program Files (x86)\\NVIDIA Corporation\\PhysX\\Common"
+        - "C:\\WINDOWS\\system32"
+        - "C:\\WINDOWS"
+        - "C:\\WINDOWS\\System32\\Wbem"
+        - "C:\\WINDOWS\\System32\\WindowsPowerShell\\v1.0"
+        - "C:\\WINDOWS\\System32\\OpenSSH"
+        - "C:\\Program Files\\dotnet"
+        - "C:\\Program Files (x86)\\dotnet"
+        - "D:"
+        - "C:\\Program Files\\dotnet\\"
+        - "C:\\Program Files\\NVIDIA Corporation\\NVIDIA App\\NvDLISR"
+        - "C:\\Program Files\\Git\\cmd"
+        - "C:\\cmake\\bin"
+        - "C:\\Users\\knigh\\.cargo\\bin"
+        - "C:\\Users\\knigh\\AppData\\Local\\Programs\\Python\\Python310\\Scripts"
+        - "C:\\Users\\knigh\\AppData\\Local\\Programs\\Python\\Python310"
+        - "C:\\Users\\knigh\\AppData\\Local\\Microsoft\\WindowsApps"
+        - "C:\\Users\\knigh\\AppData\\Local\\Programs\\Microsoft VS Code\\bin"
+        - "C:\\Users\\knigh\\AppData\\Local\\spicetify"
+        - "C:\\Users\\knigh\\AppData\\Roaming\\npm"
+        - "C:\\Users\\knigh\\AppData\\Local\\Microsoft\\WindowsApps"
+        - "C:\\Users\\knigh\\.dotnet\\tools"
+        - "C:\\Users\\knigh\\AppData\\Local\\Programs\\Ollama"
+        - "C:\\Users\\knigh\\AppData\\Local\\Microsoft\\WinGet\\Links"
+  -
+    kind: "message-v1"
+    backtrace:
+      - "C:/cmake/share/cmake-4.5/Modules/CMakeDetermineCompilerId.cmake:17 (message)"
+      - "C:/cmake/share/cmake-4.5/Modules/CMakeDetermineCompilerId.cmake:64 (__determine_compiler_id_test)"
+      - "C:/cmake/share/cmake-4.5/Modules/CMakeDetermineCXXCompiler.cmake:125 (CMAKE_DETERMINE_COMPILER_ID)"
+      - "CMakeLists.txt:2 (project)"
+    message: |
+      Compiling the CXX compiler identification source file "CMakeCXXCompilerId.cpp" succeeded.
+      Compiler:  
+      Build flags: 
+      Id flags:  
+      
+      The output was:
+      0
+      MSBuild version 17.14.60+43b635718 for .NET Framework
+      Build started 01/12/2026 21:16:07.
+      
+      Project "C:\\Users\\knigh\\Desktop\\FrameForge\\build\\CMakeFiles\\4.5.1\\CompilerIdCXX\\CompilerIdCXX.vcxproj" on node 1 (default targets).
+      PrepareForBuild:
+        Creating directory "Debug\\".
+        Structured output is enabled. The formatting of compiler diagnostics will reflect the error hierarchy. See https://aka.ms/cpp/structured-output for more details.
+        Creating directory "Debug\\CompilerIdCXX.tlog\\".
+      InitializeBuildStatus:
+        Creating "Debug\\CompilerIdCXX.tlog\\unsuccessfulbuild" because "AlwaysCreate" was specified.
+        Touching "Debug\\CompilerIdCXX.tlog\\unsuccessfulbuild".
+      ClCompile:
+        C:\\Program Files (x86)\\Microsoft Visual Studio\\2022\\BuildTools\\VC\\Tools\\MSVC\\14.44.35207\\bin\\HostX64\\x64\\CL.exe /c /nologo /W0 /WX- /diagnostics:column /Od /D _MBCS /Gm- /EHsc /RTC1 /MDd /GS /fp:precise /Zc:wchar_t /Zc:forScope /Zc:inline /Fo"Debug\\\\" /Fd"Debug\\vc143.pdb" /external:W0 /Gd /TP /FC /errorReport:queue CMakeCXXCompilerId.cpp
+        CMakeCXXCompilerId.cpp
+      Link:
+        C:\\Program Files (x86)\\Microsoft Visual Studio\\2022\\BuildTools\\VC\\Tools\\MSVC\\14.44.35207\\bin\\HostX64\\x64\\link.exe /ERRORREPORT:QUEUE /OUT:".\\CompilerIdCXX.exe" /INCREMENTAL:NO /NOLOGO kernel32.lib user32.lib gdi32.lib winspool.lib comdlg32.lib advapi32.lib shell32.lib ole32.lib oleaut32.lib uuid.lib odbc32.lib odbccp32.lib /MANIFEST /MANIFESTUAC:"level='asInvoker' uiAccess='false'" /manifest:embed /PDB:".\\CompilerIdCXX.pdb" /SUBSYSTEM:CONSOLE /TLBID:1 /DYNAMICBASE /NXCOMPAT /IMPLIB:".\\CompilerIdCXX.lib" /MACHINE:X64 Debug\\CMakeCXXCompilerId.obj
+        CompilerIdCXX.vcxproj -> C:\\Users\\knigh\\Desktop\\FrameForge\\build\\CMakeFiles\\4.5.1\\CompilerIdCXX\\CompilerIdCXX.exe
+      PostBuildEvent:
+        for %%i in (cl.exe) do @echo CMAKE_CXX_COMPILER=%%~$PATH:i
+        :VCEnd
+        CMAKE_CXX_COMPILER=C:\\Program Files (x86)\\Microsoft Visual Studio\\2022\\BuildTools\\VC\\Tools\\MSVC\\14.44.35207\\bin\\Hostx64\\x64\\cl.exe
+      FinalizeBuildStatus:
+        Deleting file "Debug\\CompilerIdCXX.tlog\\unsuccessfulbuild".
+        Touching "Debug\\CompilerIdCXX.tlog\\CompilerIdCXX.lastbuildstate".
+      Done Building Project "C:\\Users\\knigh\\Desktop\\FrameForge\\build\\CMakeFiles\\4.5.1\\CompilerIdCXX\\CompilerIdCXX.vcxproj" (default targets).
+      
+      Build succeeded.
+          0 Warning(s)
+          0 Error(s)
+      
+      Time Elapsed 00:00:01.22
+      
+      
+      Compilation of the CXX compiler identification source "CMakeCXXCompilerId.cpp" produced "CompilerIdCXX.exe"
+      
+      Compilation of the CXX compiler identification source "CMakeCXXCompilerId.cpp" produced "CompilerIdCXX.vcxproj"
+      
+      The CXX compiler identification is MSVC, found in:
+        C:/Users/knigh/Desktop/FrameForge/build/CMakeFiles/4.5.1/CompilerIdCXX/CompilerIdCXX.exe
+      
+  -
+    kind: "find-v1"
+    backtrace:
+      - "C:/cmake/share/cmake-4.5/Modules/CMakeFindBinUtils.cmake:37 (find_program)"
+      - "C:/cmake/share/cmake-4.5/Modules/CMakeFindBinUtils.cmake:64 (__resolve_tool_path)"
+      - "C:/cmake/share/cmake-4.5/Modules/CMakeFindBinUtils.cmake:104 (__resolve_linker_path)"
+      - "C:/cmake/share/cmake-4.5/Modules/CMakeDetermineCXXCompiler.cmake:207 (include)"
+      - "CMakeLists.txt:2 (project)"
+    mode: "program"
+    variable: "_CMAKE_TOOL_WITH_PATH"
+    description: "Path to a program."
+    settings:
+      SearchFramework: "NEVER"
+      SearchAppBundle: "NEVER"
+      CMAKE_FIND_USE_CMAKE_PATH: false
+      CMAKE_FIND_USE_CMAKE_ENVIRONMENT_PATH: false
+      CMAKE_FIND_USE_SYSTEM_ENVIRONMENT_PATH: true
+      CMAKE_FIND_USE_CMAKE_SYSTEM_PATH: true
+      CMAKE_FIND_USE_INSTALL_PREFIX: true
+    names:
+      - "link"
+    candidate_directories:
+      - "C:/Program Files (x86)/Microsoft Visual Studio/2022/BuildTools/VC/Tools/MSVC/14.44.35207/bin/Hostx64/x64/"
+      - "C:/Program Files (x86)/Common Files/Oracle/Java/javapath/"
+      - "C:/Program Files (x86)/Common Files/Intel/Shared Libraries/redist/intel64_win/compiler/"
+      - "C:/Windows/System32/"
+      - "C:/Windows/"
+      - "C:/Windows/System32/wbem/"
+      - "C:/Windows/System32/WindowsPowerShell/v1.0/"
+      - "C:/Windows/System32/OpenSSH/"
+      - "C:/Program Files (x86)/NVIDIA Corporation/PhysX/Common/"
+      - "C:/Program Files/dotnet/"
+      - "C:/Program Files (x86)/dotnet/"
+      - "D:/"
+      - "C:/Program Files/NVIDIA Corporation/NVIDIA app/NvDLISR/"
+      - "C:/Program Files/Git/cmd/"
+      - "C:/cmake/bin/"
+      - "C:/Users/knigh/.cargo/bin/"
+      - "C:/Users/knigh/AppData/Local/Programs/Python/Python310/Scripts/"
+      - "C:/Users/knigh/AppData/Local/Programs/Python/Python310/"
+      - "C:/Users/knigh/AppData/Local/Microsoft/WindowsApps/"
+      - "C:/Users/knigh/AppData/Local/Programs/Microsoft VS Code/bin/"
+      - "C:/Users/knigh/AppData/Local/spicetify/"
+      - "C:/Users/knigh/AppData/Roaming/npm/"
+      - "C:/Users/knigh/.dotnet/tools/"
+      - "C:/Users/knigh/AppData/Local/Programs/Ollama/"
+      - "C:/Users/knigh/AppData/Local/Microsoft/WinGet/Links/"
+    searched_directories:
+      - "C:/Program Files (x86)/Microsoft Visual Studio/2022/BuildTools/VC/Tools/MSVC/14.44.35207/bin/Hostx64/x64/link.com"
+    found: "C:/Program Files (x86)/Microsoft Visual Studio/2022/BuildTools/VC/Tools/MSVC/14.44.35207/bin/Hostx64/x64/link.exe"
+    search_context:
+      ENV{PATH}:
+        - "C:\\Program Files (x86)\\Common Files\\Oracle\\Java\\javapath"
+        - "C:\\Program Files (x86)\\Common Files\\Intel\\Shared Libraries\\redist\\intel64_win\\compiler"
+        - "C:\\Windows\\system32"
+        - "C:\\Windows"
+        - "C:\\Windows\\System32\\Wbem"
+        - "C:\\Windows\\System32\\WindowsPowerShell\\v1.0"
+        - "C:\\Windows\\System32\\OpenSSH"
+        - "C:\\Program Files (x86)\\NVIDIA Corporation\\PhysX\\Common"
+        - "C:\\WINDOWS\\system32"
+        - "C:\\WINDOWS"
+        - "C:\\WINDOWS\\System32\\Wbem"
+        - "C:\\WINDOWS\\System32\\WindowsPowerShell\\v1.0"
+        - "C:\\WINDOWS\\System32\\OpenSSH"
+        - "C:\\Program Files\\dotnet"
+        - "C:\\Program Files (x86)\\dotnet"
+        - "D:"
+        - "C:\\Program Files\\dotnet\\"
+        - "C:\\Program Files\\NVIDIA Corporation\\NVIDIA App\\NvDLISR"
+        - "C:\\Program Files\\Git\\cmd"
+        - "C:\\cmake\\bin"
+        - "C:\\Users\\knigh\\.cargo\\bin"
+        - "C:\\Users\\knigh\\AppData\\Local\\Programs\\Python\\Python310\\Scripts"
+        - "C:\\Users\\knigh\\AppData\\Local\\Programs\\Python\\Python310"
+        - "C:\\Users\\knigh\\AppData\\Local\\Microsoft\\WindowsApps"
+        - "C:\\Users\\knigh\\AppData\\Local\\Programs\\Microsoft VS Code\\bin"
+        - "C:\\Users\\knigh\\AppData\\Local\\spicetify"
+        - "C:\\Users\\knigh\\AppData\\Roaming\\npm"
+        - "C:\\Users\\knigh\\AppData\\Local\\Microsoft\\WindowsApps"
+        - "C:\\Users\\knigh\\.dotnet\\tools"
+        - "C:\\Users\\knigh\\AppData\\Local\\Programs\\Ollama"
+        - "C:\\Users\\knigh\\AppData\\Local\\Microsoft\\WinGet\\Links"
+  -
+    kind: "find-v1"
+    backtrace:
+      - "C:/cmake/share/cmake-4.5/Modules/CMakeFindBinUtils.cmake:37 (find_program)"
+      - "C:/cmake/share/cmake-4.5/Modules/CMakeFindBinUtils.cmake:64 (__resolve_tool_path)"
+      - "C:/cmake/share/cmake-4.5/Modules/CMakeFindBinUtils.cmake:105 (__resolve_linker_path)"
+      - "C:/cmake/share/cmake-4.5/Modules/CMakeDetermineCXXCompiler.cmake:207 (include)"
+      - "CMakeLists.txt:2 (project)"
+    mode: "program"
+    variable: "_CMAKE_TOOL_WITH_PATH"
+    description: "Path to a program."
+    settings:
+      SearchFramework: "NEVER"
+      SearchAppBundle: "NEVER"
+      CMAKE_FIND_USE_CMAKE_PATH: false
+      CMAKE_FIND_USE_CMAKE_ENVIRONMENT_PATH: false
+      CMAKE_FIND_USE_SYSTEM_ENVIRONMENT_PATH: true
+      CMAKE_FIND_USE_CMAKE_SYSTEM_PATH: true
+      CMAKE_FIND_USE_INSTALL_PREFIX: true
+    names:
+      - "lld-link"
+    candidate_directories:
+      - "C:/Program Files (x86)/Microsoft Visual Studio/2022/BuildTools/VC/Tools/MSVC/14.44.35207/bin/Hostx64/x64/"
+      - "C:/Program Files (x86)/Common Files/Oracle/Java/javapath/"
+      - "C:/Program Files (x86)/Common Files/Intel/Shared Libraries/redist/intel64_win/compiler/"
+      - "C:/Windows/System32/"
+      - "C:/Windows/"
+      - "C:/Windows/System32/wbem/"
+      - "C:/Windows/System32/WindowsPowerShell/v1.0/"
+      - "C:/Windows/System32/OpenSSH/"
+      - "C:/Program Files (x86)/NVIDIA Corporation/PhysX/Common/"
+      - "C:/Program Files/dotnet/"
+      - "C:/Program Files (x86)/dotnet/"
+      - "D:/"
+      - "C:/Program Files/NVIDIA Corporation/NVIDIA app/NvDLISR/"
+      - "C:/Program Files/Git/cmd/"
+      - "C:/cmake/bin/"
+      - "C:/Users/knigh/.cargo/bin/"
+      - "C:/Users/knigh/AppData/Local/Programs/Python/Python310/Scripts/"
+      - "C:/Users/knigh/AppData/Local/Programs/Python/Python310/"
+      - "C:/Users/knigh/AppData/Local/Microsoft/WindowsApps/"
+      - "C:/Users/knigh/AppData/Local/Programs/Microsoft VS Code/bin/"
+      - "C:/Users/knigh/AppData/Local/spicetify/"
+      - "C:/Users/knigh/AppData/Roaming/npm/"
+      - "C:/Users/knigh/.dotnet/tools/"
+      - "C:/Users/knigh/AppData/Local/Programs/Ollama/"
+      - "C:/Users/knigh/AppData/Local/Microsoft/WinGet/Links/"
+    searched_directories:
+      - "C:/Program Files (x86)/Microsoft Visual Studio/2022/BuildTools/VC/Tools/MSVC/14.44.35207/bin/Hostx64/x64/lld-link.com"
+      - "C:/Program Files (x86)/Microsoft Visual Studio/2022/BuildTools/VC/Tools/MSVC/14.44.35207/bin/Hostx64/x64/lld-link.exe"
+      - "C:/Program Files (x86)/Microsoft Visual Studio/2022/BuildTools/VC/Tools/MSVC/14.44.35207/bin/Hostx64/x64/lld-link"
+      - "C:/Program Files (x86)/Common Files/Oracle/Java/javapath/lld-link.com"
+      - "C:/Program Files (x86)/Common Files/Oracle/Java/javapath/lld-link.exe"
+      - "C:/Program Files (x86)/Common Files/Oracle/Java/javapath/lld-link"
+      - "C:/Program Files (x86)/Common Files/Intel/Shared Libraries/redist/intel64_win/compiler/lld-link.com"
+      - "C:/Program Files (x86)/Common Files/Intel/Shared Libraries/redist/intel64_win/compiler/lld-link.exe"
+      - "C:/Program Files (x86)/Common Files/Intel/Shared Libraries/redist/intel64_win/compiler/lld-link"
+      - "C:/Windows/System32/lld-link.com"
+      - "C:/Windows/System32/lld-link.exe"
+      - "C:/Windows/System32/lld-link"
+      - "C:/Windows/lld-link.com"
+      - "C:/Windows/lld-link.exe"
+      - "C:/Windows/lld-link"
+      - "C:/Windows/System32/wbem/lld-link.com"
+      - "C:/Windows/System32/wbem/lld-link.exe"
+      - "C:/Windows/System32/wbem/lld-link"
+      - "C:/Windows/System32/WindowsPowerShell/v1.0/lld-link.com"
+      - "C:/Windows/System32/WindowsPowerShell/v1.0/lld-link.exe"
+      - "C:/Windows/System32/WindowsPowerShell/v1.0/lld-link"
+      - "C:/Windows/System32/OpenSSH/lld-link.com"
+      - "C:/Windows/System32/OpenSSH/lld-link.exe"
+      - "C:/Windows/System32/OpenSSH/lld-link"
+      - "C:/Program Files (x86)/NVIDIA Corporation/PhysX/Common/lld-link.com"
+      - "C:/Program Files (x86)/NVIDIA Corporation/PhysX/Common/lld-link.exe"
+      - "C:/Program Files (x86)/NVIDIA Corporation/PhysX/Common/lld-link"
+      - "C:/Program Files/dotnet/lld-link.com"
+      - "C:/Program Files/dotnet/lld-link.exe"
+      - "C:/Program Files/dotnet/lld-link"
+      - "C:/Program Files (x86)/dotnet/lld-link.com"
+      - "C:/Program Files (x86)/dotnet/lld-link.exe"
+      - "C:/Program Files (x86)/dotnet/lld-link"
+      - "D:/lld-link.com"
+      - "D:/lld-link.exe"
+      - "D:/lld-link"
+      - "C:/Program Files/NVIDIA Corporation/NVIDIA app/NvDLISR/lld-link.com"
+      - "C:/Program Files/NVIDIA Corporation/NVIDIA app/NvDLISR/lld-link.exe"
+      - "C:/Program Files/NVIDIA Corporation/NVIDIA app/NvDLISR/lld-link"
+      - "C:/Program Files/Git/cmd/lld-link.com"
+      - "C:/Program Files/Git/cmd/lld-link.exe"
+      - "C:/Program Files/Git/cmd/lld-link"
+      - "C:/cmake/bin/lld-link.com"
+      - "C:/cmake/bin/lld-link.exe"
+      - "C:/cmake/bin/lld-link"
+      - "C:/Users/knigh/.cargo/bin/lld-link.com"
+      - "C:/Users/knigh/.cargo/bin/lld-link.exe"
+      - "C:/Users/knigh/.cargo/bin/lld-link"
+      - "C:/Users/knigh/AppData/Local/Programs/Python/Python310/Scripts/lld-link.com"
+      - "C:/Users/knigh/AppData/Local/Programs/Python/Python310/Scripts/lld-link.exe"
+      - "C:/Users/knigh/AppData/Local/Programs/Python/Python310/Scripts/lld-link"
+      - "C:/Users/knigh/AppData/Local/Programs/Python/Python310/lld-link.com"
+      - "C:/Users/knigh/AppData/Local/Programs/Python/Python310/lld-link.exe"
+      - "C:/Users/knigh/AppData/Local/Programs/Python/Python310/lld-link"
+      - "C:/Users/knigh/AppData/Local/Microsoft/WindowsApps/lld-link.com"
+      - "C:/Users/knigh/AppData/Local/Microsoft/WindowsApps/lld-link.exe"
+      - "C:/Users/knigh/AppData/Local/Microsoft/WindowsApps/lld-link"
+      - "C:/Users/knigh/AppData/Local/Programs/Microsoft VS Code/bin/lld-link.com"
+      - "C:/Users/knigh/AppData/Local/Programs/Microsoft VS Code/bin/lld-link.exe"
+      - "C:/Users/knigh/AppData/Local/Programs/Microsoft VS Code/bin/lld-link"
+      - "C:/Users/knigh/AppData/Local/spicetify/lld-link.com"
+      - "C:/Users/knigh/AppData/Local/spicetify/lld-link.exe"
+      - "C:/Users/knigh/AppData/Local/spicetify/lld-link"
+      - "C:/Users/knigh/AppData/Roaming/npm/lld-link.com"
+      - "C:/Users/knigh/AppData/Roaming/npm/lld-link.exe"
+      - "C:/Users/knigh/AppData/Roaming/npm/lld-link"
+      - "C:/Users/knigh/.dotnet/tools/lld-link.com"
+      - "C:/Users/knigh/.dotnet/tools/lld-link.exe"
+      - "C:/Users/knigh/.dotnet/tools/lld-link"
+      - "C:/Users/knigh/AppData/Local/Programs/Ollama/lld-link.com"
+      - "C:/Users/knigh/AppData/Local/Programs/Ollama/lld-link.exe"
+      - "C:/Users/knigh/AppData/Local/Programs/Ollama/lld-link"
+      - "C:/Users/knigh/AppData/Local/Microsoft/WinGet/Links/lld-link.com"
+      - "C:/Users/knigh/AppData/Local/Microsoft/WinGet/Links/lld-link.exe"
+      - "C:/Users/knigh/AppData/Local/Microsoft/WinGet/Links/lld-link"
+    found: false
+    search_context:
+      ENV{PATH}:
+        - "C:\\Program Files (x86)\\Common Files\\Oracle\\Java\\javapath"
+        - "C:\\Program Files (x86)\\Common Files\\Intel\\Shared Libraries\\redist\\intel64_win\\compiler"
+        - "C:\\Windows\\system32"
+        - "C:\\Windows"
+        - "C:\\Windows\\System32\\Wbem"
+        - "C:\\Windows\\System32\\WindowsPowerShell\\v1.0"
+        - "C:\\Windows\\System32\\OpenSSH"
+        - "C:\\Program Files (x86)\\NVIDIA Corporation\\PhysX\\Common"
+        - "C:\\WINDOWS\\system32"
+        - "C:\\WINDOWS"
+        - "C:\\WINDOWS\\System32\\Wbem"
+        - "C:\\WINDOWS\\System32\\WindowsPowerShell\\v1.0"
+        - "C:\\WINDOWS\\System32\\OpenSSH"
+        - "C:\\Program Files\\dotnet"
+        - "C:\\Program Files (x86)\\dotnet"
+        - "D:"
+        - "C:\\Program Files\\dotnet\\"
+        - "C:\\Program Files\\NVIDIA Corporation\\NVIDIA App\\NvDLISR"
+        - "C:\\Program Files\\Git\\cmd"
+        - "C:\\cmake\\bin"
+        - "C:\\Users\\knigh\\.cargo\\bin"
+        - "C:\\Users\\knigh\\AppData\\Local\\Programs\\Python\\Python310\\Scripts"
+        - "C:\\Users\\knigh\\AppData\\Local\\Programs\\Python\\Python310"
+        - "C:\\Users\\knigh\\AppData\\Local\\Microsoft\\WindowsApps"
+        - "C:\\Users\\knigh\\AppData\\Local\\Programs\\Microsoft VS Code\\bin"
+        - "C:\\Users\\knigh\\AppData\\Local\\spicetify"
+        - "C:\\Users\\knigh\\AppData\\Roaming\\npm"
+        - "C:\\Users\\knigh\\AppData\\Local\\Microsoft\\WindowsApps"
+        - "C:\\Users\\knigh\\.dotnet\\tools"
+        - "C:\\Users\\knigh\\AppData\\Local\\Programs\\Ollama"
+        - "C:\\Users\\knigh\\AppData\\Local\\Microsoft\\WinGet\\Links"
+  -
+    kind: "find-v1"
+    backtrace:
+      - "C:/cmake/share/cmake-4.5/Modules/CMakeFindBinUtils.cmake:249 (find_program)"
+      - "C:/cmake/share/cmake-4.5/Modules/CMakeDetermineCXXCompiler.cmake:207 (include)"
+      - "CMakeLists.txt:2 (project)"
+    mode: "program"
+    variable: "CMAKE_LINKER"
+    description: "Path to a program."
+    settings:
+      SearchFramework: "NEVER"
+      SearchAppBundle: "NEVER"
+      CMAKE_FIND_USE_CMAKE_PATH: false
+      CMAKE_FIND_USE_CMAKE_ENVIRONMENT_PATH: false
+      CMAKE_FIND_USE_SYSTEM_ENVIRONMENT_PATH: true
+      CMAKE_FIND_USE_CMAKE_SYSTEM_PATH: true
+      CMAKE_FIND_USE_INSTALL_PREFIX: true
+    names:
+      - "link"
+    candidate_directories:
+      - "C:/Program Files (x86)/Microsoft Visual Studio/2022/BuildTools/VC/Tools/MSVC/14.44.35207/bin/Hostx64/x64/"
+      - "C:/Program Files (x86)/Common Files/Oracle/Java/javapath/"
+      - "C:/Program Files (x86)/Common Files/Intel/Shared Libraries/redist/intel64_win/compiler/"
+      - "C:/Windows/System32/"
+      - "C:/Windows/"
+      - "C:/Windows/System32/wbem/"
+      - "C:/Windows/System32/WindowsPowerShell/v1.0/"
+      - "C:/Windows/System32/OpenSSH/"
+      - "C:/Program Files (x86)/NVIDIA Corporation/PhysX/Common/"
+      - "C:/Program Files/dotnet/"
+      - "C:/Program Files (x86)/dotnet/"
+      - "D:/"
+      - "C:/Program Files/NVIDIA Corporation/NVIDIA app/NvDLISR/"
+      - "C:/Program Files/Git/cmd/"
+      - "C:/cmake/bin/"
+      - "C:/Users/knigh/.cargo/bin/"
+      - "C:/Users/knigh/AppData/Local/Programs/Python/Python310/Scripts/"
+      - "C:/Users/knigh/AppData/Local/Programs/Python/Python310/"
+      - "C:/Users/knigh/AppData/Local/Microsoft/WindowsApps/"
+      - "C:/Users/knigh/AppData/Local/Programs/Microsoft VS Code/bin/"
+      - "C:/Users/knigh/AppData/Local/spicetify/"
+      - "C:/Users/knigh/AppData/Roaming/npm/"
+      - "C:/Users/knigh/.dotnet/tools/"
+      - "C:/Users/knigh/AppData/Local/Programs/Ollama/"
+      - "C:/Users/knigh/AppData/Local/Microsoft/WinGet/Links/"
+    searched_directories:
+      - "C:/Program Files (x86)/Microsoft Visual Studio/2022/BuildTools/VC/Tools/MSVC/14.44.35207/bin/Hostx64/x64/link.com"
+    found: "C:/Program Files (x86)/Microsoft Visual Studio/2022/BuildTools/VC/Tools/MSVC/14.44.35207/bin/Hostx64/x64/link.exe"
+    search_context:
+      ENV{PATH}:
+        - "C:\\Program Files (x86)\\Common Files\\Oracle\\Java\\javapath"
+        - "C:\\Program Files (x86)\\Common Files\\Intel\\Shared Libraries\\redist\\intel64_win\\compiler"
+        - "C:\\Windows\\system32"
+        - "C:\\Windows"
+        - "C:\\Windows\\System32\\Wbem"
+        - "C:\\Windows\\System32\\WindowsPowerShell\\v1.0"
+        - "C:\\Windows\\System32\\OpenSSH"
+        - "C:\\Program Files (x86)\\NVIDIA Corporation\\PhysX\\Common"
+        - "C:\\WINDOWS\\system32"
+        - "C:\\WINDOWS"
+        - "C:\\WINDOWS\\System32\\Wbem"
+        - "C:\\WINDOWS\\System32\\WindowsPowerShell\\v1.0"
+        - "C:\\WINDOWS\\System32\\OpenSSH"
+        - "C:\\Program Files\\dotnet"
+        - "C:\\Program Files (x86)\\dotnet"
+        - "D:"
+        - "C:\\Program Files\\dotnet\\"
+        - "C:\\Program Files\\NVIDIA Corporation\\NVIDIA App\\NvDLISR"
+        - "C:\\Program Files\\Git\\cmd"
+        - "C:\\cmake\\bin"
+        - "C:\\Users\\knigh\\.cargo\\bin"
+        - "C:\\Users\\knigh\\AppData\\Local\\Programs\\Python\\Python310\\Scripts"
+        - "C:\\Users\\knigh\\AppData\\Local\\Programs\\Python\\Python310"
+        - "C:\\Users\\knigh\\AppData\\Local\\Microsoft\\WindowsApps"
+        - "C:\\Users\\knigh\\AppData\\Local\\Programs\\Microsoft VS Code\\bin"
+        - "C:\\Users\\knigh\\AppData\\Local\\spicetify"
+        - "C:\\Users\\knigh\\AppData\\Roaming\\npm"
+        - "C:\\Users\\knigh\\AppData\\Local\\Microsoft\\WindowsApps"
+        - "C:\\Users\\knigh\\.dotnet\\tools"
+        - "C:\\Users\\knigh\\AppData\\Local\\Programs\\Ollama"
+        - "C:\\Users\\knigh\\AppData\\Local\\Microsoft\\WinGet\\Links"
+  -
+    kind: "find-v1"
+    backtrace:
+      - "C:/cmake/share/cmake-4.5/Modules/CMakeFindBinUtils.cmake:249 (find_program)"
+      - "C:/cmake/share/cmake-4.5/Modules/CMakeDetermineCXXCompiler.cmake:207 (include)"
+      - "CMakeLists.txt:2 (project)"
+    mode: "program"
+    variable: "CMAKE_MT"
+    description: "Path to a program."
+    settings:
+      SearchFramework: "NEVER"
+      SearchAppBundle: "NEVER"
+      CMAKE_FIND_USE_CMAKE_PATH: false
+      CMAKE_FIND_USE_CMAKE_ENVIRONMENT_PATH: false
+      CMAKE_FIND_USE_SYSTEM_ENVIRONMENT_PATH: true
+      CMAKE_FIND_USE_CMAKE_SYSTEM_PATH: true
+      CMAKE_FIND_USE_INSTALL_PREFIX: true
+    names:
+      - "mt"
+    candidate_directories:
+      - "C:/Program Files (x86)/Microsoft Visual Studio/2022/BuildTools/VC/Tools/MSVC/14.44.35207/bin/Hostx64/x64/"
+      - "C:/Program Files (x86)/Common Files/Oracle/Java/javapath/"
+      - "C:/Program Files (x86)/Common Files/Intel/Shared Libraries/redist/intel64_win/compiler/"
+      - "C:/Windows/System32/"
+      - "C:/Windows/"
+      - "C:/Windows/System32/wbem/"
+      - "C:/Windows/System32/WindowsPowerShell/v1.0/"
+      - "C:/Windows/System32/OpenSSH/"
+      - "C:/Program Files (x86)/NVIDIA Corporation/PhysX/Common/"
+      - "C:/Program Files/dotnet/"
+      - "C:/Program Files (x86)/dotnet/"
+      - "D:/"
+      - "C:/Program Files/NVIDIA Corporation/NVIDIA app/NvDLISR/"
+      - "C:/Program Files/Git/cmd/"
+      - "C:/cmake/bin/"
+      - "C:/Users/knigh/.cargo/bin/"
+      - "C:/Users/knigh/AppData/Local/Programs/Python/Python310/Scripts/"
+      - "C:/Users/knigh/AppData/Local/Programs/Python/Python310/"
+      - "C:/Users/knigh/AppData/Local/Microsoft/WindowsApps/"
+      - "C:/Users/knigh/AppData/Local/Programs/Microsoft VS Code/bin/"
+      - "C:/Users/knigh/AppData/Local/spicetify/"
+      - "C:/Users/knigh/AppData/Roaming/npm/"
+      - "C:/Users/knigh/.dotnet/tools/"
+      - "C:/Users/knigh/AppData/Local/Programs/Ollama/"
+      - "C:/Users/knigh/AppData/Local/Microsoft/WinGet/Links/"
+    searched_directories:
+      - "C:/Program Files (x86)/Microsoft Visual Studio/2022/BuildTools/VC/Tools/MSVC/14.44.35207/bin/Hostx64/x64/mt.com"
+      - "C:/Program Files (x86)/Microsoft Visual Studio/2022/BuildTools/VC/Tools/MSVC/14.44.35207/bin/Hostx64/x64/mt.exe"
+      - "C:/Program Files (x86)/Microsoft Visual Studio/2022/BuildTools/VC/Tools/MSVC/14.44.35207/bin/Hostx64/x64/mt"
+      - "C:/Program Files (x86)/Common Files/Oracle/Java/javapath/mt.com"
+      - "C:/Program Files (x86)/Common Files/Oracle/Java/javapath/mt.exe"
+      - "C:/Program Files (x86)/Common Files/Oracle/Java/javapath/mt"
+      - "C:/Program Files (x86)/Common Files/Intel/Shared Libraries/redist/intel64_win/compiler/mt.com"
+      - "C:/Program Files (x86)/Common Files/Intel/Shared Libraries/redist/intel64_win/compiler/mt.exe"
+      - "C:/Program Files (x86)/Common Files/Intel/Shared Libraries/redist/intel64_win/compiler/mt"
+      - "C:/Windows/System32/mt.com"
+      - "C:/Windows/System32/mt.exe"
+      - "C:/Windows/System32/mt"
+      - "C:/Windows/mt.com"
+      - "C:/Windows/mt.exe"
+      - "C:/Windows/mt"
+      - "C:/Windows/System32/wbem/mt.com"
+      - "C:/Windows/System32/wbem/mt.exe"
+      - "C:/Windows/System32/wbem/mt"
+      - "C:/Windows/System32/WindowsPowerShell/v1.0/mt.com"
+      - "C:/Windows/System32/WindowsPowerShell/v1.0/mt.exe"
+      - "C:/Windows/System32/WindowsPowerShell/v1.0/mt"
+      - "C:/Windows/System32/OpenSSH/mt.com"
+      - "C:/Windows/System32/OpenSSH/mt.exe"
+      - "C:/Windows/System32/OpenSSH/mt"
+      - "C:/Program Files (x86)/NVIDIA Corporation/PhysX/Common/mt.com"
+      - "C:/Program Files (x86)/NVIDIA Corporation/PhysX/Common/mt.exe"
+      - "C:/Program Files (x86)/NVIDIA Corporation/PhysX/Common/mt"
+      - "C:/Program Files/dotnet/mt.com"
+      - "C:/Program Files/dotnet/mt.exe"
+      - "C:/Program Files/dotnet/mt"
+      - "C:/Program Files (x86)/dotnet/mt.com"
+      - "C:/Program Files (x86)/dotnet/mt.exe"
+      - "C:/Program Files (x86)/dotnet/mt"
+      - "D:/mt.com"
+      - "D:/mt.exe"
+      - "D:/mt"
+      - "C:/Program Files/NVIDIA Corporation/NVIDIA app/NvDLISR/mt.com"
+      - "C:/Program Files/NVIDIA Corporation/NVIDIA app/NvDLISR/mt.exe"
+      - "C:/Program Files/NVIDIA Corporation/NVIDIA app/NvDLISR/mt"
+      - "C:/Program Files/Git/cmd/mt.com"
+      - "C:/Program Files/Git/cmd/mt.exe"
+      - "C:/Program Files/Git/cmd/mt"
+      - "C:/cmake/bin/mt.com"
+      - "C:/cmake/bin/mt.exe"
+      - "C:/cmake/bin/mt"
+      - "C:/Users/knigh/.cargo/bin/mt.com"
+      - "C:/Users/knigh/.cargo/bin/mt.exe"
+      - "C:/Users/knigh/.cargo/bin/mt"
+      - "C:/Users/knigh/AppData/Local/Programs/Python/Python310/Scripts/mt.com"
+      - "C:/Users/knigh/AppData/Local/Programs/Python/Python310/Scripts/mt.exe"
+      - "C:/Users/knigh/AppData/Local/Programs/Python/Python310/Scripts/mt"
+      - "C:/Users/knigh/AppData/Local/Programs/Python/Python310/mt.com"
+      - "C:/Users/knigh/AppData/Local/Programs/Python/Python310/mt.exe"
+      - "C:/Users/knigh/AppData/Local/Programs/Python/Python310/mt"
+      - "C:/Users/knigh/AppData/Local/Microsoft/WindowsApps/mt.com"
+      - "C:/Users/knigh/AppData/Local/Microsoft/WindowsApps/mt.exe"
+      - "C:/Users/knigh/AppData/Local/Microsoft/WindowsApps/mt"
+      - "C:/Users/knigh/AppData/Local/Programs/Microsoft VS Code/bin/mt.com"
+      - "C:/Users/knigh/AppData/Local/Programs/Microsoft VS Code/bin/mt.exe"
+      - "C:/Users/knigh/AppData/Local/Programs/Microsoft VS Code/bin/mt"
+      - "C:/Users/knigh/AppData/Local/spicetify/mt.com"
+      - "C:/Users/knigh/AppData/Local/spicetify/mt.exe"
+      - "C:/Users/knigh/AppData/Local/spicetify/mt"
+      - "C:/Users/knigh/AppData/Roaming/npm/mt.com"
+      - "C:/Users/knigh/AppData/Roaming/npm/mt.exe"
+      - "C:/Users/knigh/AppData/Roaming/npm/mt"
+      - "C:/Users/knigh/.dotnet/tools/mt.com"
+      - "C:/Users/knigh/.dotnet/tools/mt.exe"
+      - "C:/Users/knigh/.dotnet/tools/mt"
+      - "C:/Users/knigh/AppData/Local/Programs/Ollama/mt.com"
+      - "C:/Users/knigh/AppData/Local/Programs/Ollama/mt.exe"
+      - "C:/Users/knigh/AppData/Local/Programs/Ollama/mt"
+      - "C:/Users/knigh/AppData/Local/Microsoft/WinGet/Links/mt.com"
+      - "C:/Users/knigh/AppData/Local/Microsoft/WinGet/Links/mt.exe"
+      - "C:/Users/knigh/AppData/Local/Microsoft/WinGet/Links/mt"
+    found: false
+    search_context:
+      ENV{PATH}:
+        - "C:\\Program Files (x86)\\Common Files\\Oracle\\Java\\javapath"
+        - "C:\\Program Files (x86)\\Common Files\\Intel\\Shared Libraries\\redist\\intel64_win\\compiler"
+        - "C:\\Windows\\system32"
+        - "C:\\Windows"
+        - "C:\\Windows\\System32\\Wbem"
+        - "C:\\Windows\\System32\\WindowsPowerShell\\v1.0"
+        - "C:\\Windows\\System32\\OpenSSH"
+        - "C:\\Program Files (x86)\\NVIDIA Corporation\\PhysX\\Common"
+        - "C:\\WINDOWS\\system32"
+        - "C:\\WINDOWS"
+        - "C:\\WINDOWS\\System32\\Wbem"
+        - "C:\\WINDOWS\\System32\\WindowsPowerShell\\v1.0"
+        - "C:\\WINDOWS\\System32\\OpenSSH"
+        - "C:\\Program Files\\dotnet"
+        - "C:\\Program Files (x86)\\dotnet"
+        - "D:"
+        - "C:\\Program Files\\dotnet\\"
+        - "C:\\Program Files\\NVIDIA Corporation\\NVIDIA App\\NvDLISR"
+        - "C:\\Program Files\\Git\\cmd"
+        - "C:\\cmake\\bin"
+        - "C:\\Users\\knigh\\.cargo\\bin"
+        - "C:\\Users\\knigh\\AppData\\Local\\Programs\\Python\\Python310\\Scripts"
+        - "C:\\Users\\knigh\\AppData\\Local\\Programs\\Python\\Python310"
+        - "C:\\Users\\knigh\\AppData\\Local\\Microsoft\\WindowsApps"
+        - "C:\\Users\\knigh\\AppData\\Local\\Programs\\Microsoft VS Code\\bin"
+        - "C:\\Users\\knigh\\AppData\\Local\\spicetify"
+        - "C:\\Users\\knigh\\AppData\\Roaming\\npm"
+        - "C:\\Users\\knigh\\AppData\\Local\\Microsoft\\WindowsApps"
+        - "C:\\Users\\knigh\\.dotnet\\tools"
+        - "C:\\Users\\knigh\\AppData\\Local\\Programs\\Ollama"
+        - "C:\\Users\\knigh\\AppData\\Local\\Microsoft\\WinGet\\Links"
+  -
+    kind: "find-v1"
+    backtrace:
+      - "C:/cmake/share/cmake-4.5/Modules/CMakeFindBinUtils.cmake:249 (find_program)"
+      - "C:/cmake/share/cmake-4.5/Modules/CMakeDetermineCXXCompiler.cmake:207 (include)"
+      - "CMakeLists.txt:2 (project)"
+    mode: "program"
+    variable: "CMAKE_AR"
+    description: "Path to a program."
+    settings:
+      SearchFramework: "NEVER"
+      SearchAppBundle: "NEVER"
+      CMAKE_FIND_USE_CMAKE_PATH: false
+      CMAKE_FIND_USE_CMAKE_ENVIRONMENT_PATH: false
+      CMAKE_FIND_USE_SYSTEM_ENVIRONMENT_PATH: true
+      CMAKE_FIND_USE_CMAKE_SYSTEM_PATH: true
+      CMAKE_FIND_USE_INSTALL_PREFIX: true
+    names:
+      - "lib"
+    candidate_directories:
+      - "C:/Program Files (x86)/Microsoft Visual Studio/2022/BuildTools/VC/Tools/MSVC/14.44.35207/bin/Hostx64/x64/"
+      - "C:/Program Files (x86)/Common Files/Oracle/Java/javapath/"
+      - "C:/Program Files (x86)/Common Files/Intel/Shared Libraries/redist/intel64_win/compiler/"
+      - "C:/Windows/System32/"
+      - "C:/Windows/"
+      - "C:/Windows/System32/wbem/"
+      - "C:/Windows/System32/WindowsPowerShell/v1.0/"
+      - "C:/Windows/System32/OpenSSH/"
+      - "C:/Program Files (x86)/NVIDIA Corporation/PhysX/Common/"
+      - "C:/Program Files/dotnet/"
+      - "C:/Program Files (x86)/dotnet/"
+      - "D:/"
+      - "C:/Program Files/NVIDIA Corporation/NVIDIA app/NvDLISR/"
+      - "C:/Program Files/Git/cmd/"
+      - "C:/cmake/bin/"
+      - "C:/Users/knigh/.cargo/bin/"
+      - "C:/Users/knigh/AppData/Local/Programs/Python/Python310/Scripts/"
+      - "C:/Users/knigh/AppData/Local/Programs/Python/Python310/"
+      - "C:/Users/knigh/AppData/Local/Microsoft/WindowsApps/"
+      - "C:/Users/knigh/AppData/Local/Programs/Microsoft VS Code/bin/"
+      - "C:/Users/knigh/AppData/Local/spicetify/"
+      - "C:/Users/knigh/AppData/Roaming/npm/"
+      - "C:/Users/knigh/.dotnet/tools/"
+      - "C:/Users/knigh/AppData/Local/Programs/Ollama/"
+      - "C:/Users/knigh/AppData/Local/Microsoft/WinGet/Links/"
+    searched_directories:
+      - "C:/Program Files (x86)/Microsoft Visual Studio/2022/BuildTools/VC/Tools/MSVC/14.44.35207/bin/Hostx64/x64/lib.com"
+    found: "C:/Program Files (x86)/Microsoft Visual Studio/2022/BuildTools/VC/Tools/MSVC/14.44.35207/bin/Hostx64/x64/lib.exe"
+    search_context:
+      ENV{PATH}:
+        - "C:\\Program Files (x86)\\Common Files\\Oracle\\Java\\javapath"
+        - "C:\\Program Files (x86)\\Common Files\\Intel\\Shared Libraries\\redist\\intel64_win\\compiler"
+        - "C:\\Windows\\system32"
+        - "C:\\Windows"
+        - "C:\\Windows\\System32\\Wbem"
+        - "C:\\Windows\\System32\\WindowsPowerShell\\v1.0"
+        - "C:\\Windows\\System32\\OpenSSH"
+        - "C:\\Program Files (x86)\\NVIDIA Corporation\\PhysX\\Common"
+        - "C:\\WINDOWS\\system32"
+        - "C:\\WINDOWS"
+        - "C:\\WINDOWS\\System32\\Wbem"
+        - "C:\\WINDOWS\\System32\\WindowsPowerShell\\v1.0"
+        - "C:\\WINDOWS\\System32\\OpenSSH"
+        - "C:\\Program Files\\dotnet"
+        - "C:\\Program Files (x86)\\dotnet"
+        - "D:"
+        - "C:\\Program Files\\dotnet\\"
+        - "C:\\Program Files\\NVIDIA Corporation\\NVIDIA App\\NvDLISR"
+        - "C:\\Program Files\\Git\\cmd"
+        - "C:\\cmake\\bin"
+        - "C:\\Users\\knigh\\.cargo\\bin"
+        - "C:\\Users\\knigh\\AppData\\Local\\Programs\\Python\\Python310\\Scripts"
+        - "C:\\Users\\knigh\\AppData\\Local\\Programs\\Python\\Python310"
+        - "C:\\Users\\knigh\\AppData\\Local\\Microsoft\\WindowsApps"
+        - "C:\\Users\\knigh\\AppData\\Local\\Programs\\Microsoft VS Code\\bin"
+        - "C:\\Users\\knigh\\AppData\\Local\\spicetify"
+        - "C:\\Users\\knigh\\AppData\\Roaming\\npm"
+        - "C:\\Users\\knigh\\AppData\\Local\\Microsoft\\WindowsApps"
+        - "C:\\Users\\knigh\\.dotnet\\tools"
+        - "C:\\Users\\knigh\\AppData\\Local\\Programs\\Ollama"
+        - "C:\\Users\\knigh\\AppData\\Local\\Microsoft\\WinGet\\Links"
+  -
+    kind: "find-v1"
+    backtrace:
+      - "C:/cmake/share/cmake-4.5/Modules/CMakeDetermineRCCompiler.cmake:40 (find_program)"
+      - "C:/cmake/share/cmake-4.5/Modules/Platform/Windows-MSVC.cmake:596 (enable_language)"
+      - "C:/cmake/share/cmake-4.5/Modules/Platform/Windows-MSVC.cmake:569 (__windows_compiler_msvc_enable_rc)"
+      - "C:/cmake/share/cmake-4.5/Modules/Platform/Windows-MSVC-CXX.cmake:6 (__windows_compiler_msvc)"
+      - "C:/cmake/share/cmake-4.5/Modules/CMakeCXXInformation.cmake:48 (include)"
+      - "CMakeLists.txt:2 (project)"
+    mode: "program"
+    variable: "CMAKE_RC_COMPILER"
+    description: "RC compiler"
+    settings:
+      SearchFramework: "NEVER"
+      SearchAppBundle: "NEVER"
+      CMAKE_FIND_USE_CMAKE_PATH: true
+      CMAKE_FIND_USE_CMAKE_ENVIRONMENT_PATH: true
+      CMAKE_FIND_USE_SYSTEM_ENVIRONMENT_PATH: true
+      CMAKE_FIND_USE_CMAKE_SYSTEM_PATH: true
+      CMAKE_FIND_USE_INSTALL_PREFIX: true
+    names:
+      - "rc"
+    candidate_directories:
+      - "C:/Program Files (x86)/Common Files/Oracle/Java/javapath/"
+      - "C:/Program Files (x86)/Common Files/Intel/Shared Libraries/redist/intel64_win/compiler/"
+      - "C:/Windows/System32/"
+      - "C:/Windows/"
+      - "C:/Windows/System32/wbem/"
+      - "C:/Windows/System32/WindowsPowerShell/v1.0/"
+      - "C:/Windows/System32/OpenSSH/"
+      - "C:/Program Files (x86)/NVIDIA Corporation/PhysX/Common/"
+      - "C:/Program Files/dotnet/"
+      - "C:/Program Files (x86)/dotnet/"
+      - "D:/"
+      - "C:/Program Files/NVIDIA Corporation/NVIDIA app/NvDLISR/"
+      - "C:/Program Files/Git/cmd/"
+      - "C:/cmake/bin/"
+      - "C:/Users/knigh/.cargo/bin/"
+      - "C:/Users/knigh/AppData/Local/Programs/Python/Python310/Scripts/"
+      - "C:/Users/knigh/AppData/Local/Programs/Python/Python310/"
+      - "C:/Users/knigh/AppData/Local/Microsoft/WindowsApps/"
+      - "C:/Users/knigh/AppData/Local/Programs/Microsoft VS Code/bin/"
+      - "C:/Users/knigh/AppData/Local/spicetify/"
+      - "C:/Users/knigh/AppData/Roaming/npm/"
+      - "C:/Users/knigh/.dotnet/tools/"
+      - "C:/Users/knigh/AppData/Local/Programs/Ollama/"
+      - "C:/Users/knigh/AppData/Local/Microsoft/WinGet/Links/"
+      - "C:/Program Files/bin/"
+      - "C:/Program Files/sbin/"
+      - "C:/Program Files/"
+      - "C:/Program Files (x86)/bin/"
+      - "C:/Program Files (x86)/sbin/"
+      - "C:/Program Files (x86)/"
+      - "C:/cmake/bin/"
+      - "C:/cmake/sbin/"
+      - "C:/cmake/"
+      - "C:/Program Files/FrameForge/bin/"
+      - "C:/Program Files/FrameForge/sbin/"
+      - "C:/Program Files/FrameForge/"
+    searched_directories:
+      - "C:/Program Files (x86)/Common Files/Oracle/Java/javapath/rc.com"
+      - "C:/Program Files (x86)/Common Files/Oracle/Java/javapath/rc.exe"
+      - "C:/Program Files (x86)/Common Files/Oracle/Java/javapath/rc"
+      - "C:/Program Files (x86)/Common Files/Intel/Shared Libraries/redist/intel64_win/compiler/rc.com"
+      - "C:/Program Files (x86)/Common Files/Intel/Shared Libraries/redist/intel64_win/compiler/rc.exe"
+      - "C:/Program Files (x86)/Common Files/Intel/Shared Libraries/redist/intel64_win/compiler/rc"
+      - "C:/Windows/System32/rc.com"
+      - "C:/Windows/System32/rc.exe"
+      - "C:/Windows/System32/rc"
+      - "C:/Windows/rc.com"
+      - "C:/Windows/rc.exe"
+      - "C:/Windows/rc"
+      - "C:/Windows/System32/wbem/rc.com"
+      - "C:/Windows/System32/wbem/rc.exe"
+      - "C:/Windows/System32/wbem/rc"
+      - "C:/Windows/System32/WindowsPowerShell/v1.0/rc.com"
+      - "C:/Windows/System32/WindowsPowerShell/v1.0/rc.exe"
+      - "C:/Windows/System32/WindowsPowerShell/v1.0/rc"
+      - "C:/Windows/System32/OpenSSH/rc.com"
+      - "C:/Windows/System32/OpenSSH/rc.exe"
+      - "C:/Windows/System32/OpenSSH/rc"
+      - "C:/Program Files (x86)/NVIDIA Corporation/PhysX/Common/rc.com"
+      - "C:/Program Files (x86)/NVIDIA Corporation/PhysX/Common/rc.exe"
+      - "C:/Program Files (x86)/NVIDIA Corporation/PhysX/Common/rc"
+      - "C:/Program Files/dotnet/rc.com"
+      - "C:/Program Files/dotnet/rc.exe"
+      - "C:/Program Files/dotnet/rc"
+      - "C:/Program Files (x86)/dotnet/rc.com"
+      - "C:/Program Files (x86)/dotnet/rc.exe"
+      - "C:/Program Files (x86)/dotnet/rc"
+      - "D:/rc.com"
+      - "D:/rc.exe"
+      - "D:/rc"
+      - "C:/Program Files/NVIDIA Corporation/NVIDIA app/NvDLISR/rc.com"
+      - "C:/Program Files/NVIDIA Corporation/NVIDIA app/NvDLISR/rc.exe"
+      - "C:/Program Files/NVIDIA Corporation/NVIDIA app/NvDLISR/rc"
+      - "C:/Program Files/Git/cmd/rc.com"
+      - "C:/Program Files/Git/cmd/rc.exe"
+      - "C:/Program Files/Git/cmd/rc"
+      - "C:/cmake/bin/rc.com"
+      - "C:/cmake/bin/rc.exe"
+      - "C:/cmake/bin/rc"
+      - "C:/Users/knigh/.cargo/bin/rc.com"
+      - "C:/Users/knigh/.cargo/bin/rc.exe"
+      - "C:/Users/knigh/.cargo/bin/rc"
+      - "C:/Users/knigh/AppData/Local/Programs/Python/Python310/Scripts/rc.com"
+      - "C:/Users/knigh/AppData/Local/Programs/Python/Python310/Scripts/rc.exe"
+      - "C:/Users/knigh/AppData/Local/Programs/Python/Python310/Scripts/rc"
+      - "C:/Users/knigh/AppData/Local/Programs/Python/Python310/rc.com"
+      - "C:/Users/knigh/AppData/Local/Programs/Python/Python310/rc.exe"
+      - "C:/Users/knigh/AppData/Local/Programs/Python/Python310/rc"
+      - "C:/Users/knigh/AppData/Local/Microsoft/WindowsApps/rc.com"
+      - "C:/Users/knigh/AppData/Local/Microsoft/WindowsApps/rc.exe"
+      - "C:/Users/knigh/AppData/Local/Microsoft/WindowsApps/rc"
+      - "C:/Users/knigh/AppData/Local/Programs/Microsoft VS Code/bin/rc.com"
+      - "C:/Users/knigh/AppData/Local/Programs/Microsoft VS Code/bin/rc.exe"
+      - "C:/Users/knigh/AppData/Local/Programs/Microsoft VS Code/bin/rc"
+      - "C:/Users/knigh/AppData/Local/spicetify/rc.com"
+      - "C:/Users/knigh/AppData/Local/spicetify/rc.exe"
+      - "C:/Users/knigh/AppData/Local/spicetify/rc"
+      - "C:/Users/knigh/AppData/Roaming/npm/rc.com"
+      - "C:/Users/knigh/AppData/Roaming/npm/rc.exe"
+      - "C:/Users/knigh/AppData/Roaming/npm/rc"
+      - "C:/Users/knigh/.dotnet/tools/rc.com"
+      - "C:/Users/knigh/.dotnet/tools/rc.exe"
+      - "C:/Users/knigh/.dotnet/tools/rc"
+      - "C:/Users/knigh/AppData/Local/Programs/Ollama/rc.com"
+      - "C:/Users/knigh/AppData/Local/Programs/Ollama/rc.exe"
+      - "C:/Users/knigh/AppData/Local/Programs/Ollama/rc"
+      - "C:/Users/knigh/AppData/Local/Microsoft/WinGet/Links/rc.com"
+      - "C:/Users/knigh/AppData/Local/Microsoft/WinGet/Links/rc.exe"
+      - "C:/Users/knigh/AppData/Local/Microsoft/WinGet/Links/rc"
+      - "C:/Program Files/bin/rc.com"
+      - "C:/Program Files/bin/rc.exe"
+      - "C:/Program Files/bin/rc"
+      - "C:/Program Files/sbin/rc.com"
+      - "C:/Program Files/sbin/rc.exe"
+      - "C:/Program Files/sbin/rc"
+      - "C:/Program Files/rc.com"
+      - "C:/Program Files/rc.exe"
+      - "C:/Program Files/rc"
+      - "C:/Program Files (x86)/bin/rc.com"
+      - "C:/Program Files (x86)/bin/rc.exe"
+      - "C:/Program Files (x86)/bin/rc"
+      - "C:/Program Files (x86)/sbin/rc.com"
+      - "C:/Program Files (x86)/sbin/rc.exe"
+      - "C:/Program Files (x86)/sbin/rc"
+      - "C:/Program Files (x86)/rc.com"
+      - "C:/Program Files (x86)/rc.exe"
+      - "C:/Program Files (x86)/rc"
+      - "C:/cmake/bin/rc.com"
+      - "C:/cmake/bin/rc.exe"
+      - "C:/cmake/bin/rc"
+      - "C:/cmake/sbin/rc.com"
+      - "C:/cmake/sbin/rc.exe"
+      - "C:/cmake/sbin/rc"
+      - "C:/cmake/rc.com"
+      - "C:/cmake/rc.exe"
+      - "C:/cmake/rc"
+      - "C:/Program Files/FrameForge/bin/rc.com"
+      - "C:/Program Files/FrameForge/bin/rc.exe"
+      - "C:/Program Files/FrameForge/bin/rc"
+      - "C:/Program Files/FrameForge/sbin/rc.com"
+      - "C:/Program Files/FrameForge/sbin/rc.exe"
+      - "C:/Program Files/FrameForge/sbin/rc"
+      - "C:/Program Files/FrameForge/rc.com"
+      - "C:/Program Files/FrameForge/rc.exe"
+      - "C:/Program Files/FrameForge/rc"
+    found: false
+    search_context:
+      ENV{PATH}:
+        - "C:\\Program Files (x86)\\Common Files\\Oracle\\Java\\javapath"
+        - "C:\\Program Files (x86)\\Common Files\\Intel\\Shared Libraries\\redist\\intel64_win\\compiler"
+        - "C:\\Windows\\system32"
+        - "C:\\Windows"
+        - "C:\\Windows\\System32\\Wbem"
+        - "C:\\Windows\\System32\\WindowsPowerShell\\v1.0"
+        - "C:\\Windows\\System32\\OpenSSH"
+        - "C:\\Program Files (x86)\\NVIDIA Corporation\\PhysX\\Common"
+        - "C:\\WINDOWS\\system32"
+        - "C:\\WINDOWS"
+        - "C:\\WINDOWS\\System32\\Wbem"
+        - "C:\\WINDOWS\\System32\\WindowsPowerShell\\v1.0"
+        - "C:\\WINDOWS\\System32\\OpenSSH"
+        - "C:\\Program Files\\dotnet"
+        - "C:\\Program Files (x86)\\dotnet"
+        - "D:"
+        - "C:\\Program Files\\dotnet\\"
+        - "C:\\Program Files\\NVIDIA Corporation\\NVIDIA App\\NvDLISR"
+        - "C:\\Program Files\\Git\\cmd"
+        - "C:\\cmake\\bin"
+        - "C:\\Users\\knigh\\.cargo\\bin"
+        - "C:\\Users\\knigh\\AppData\\Local\\Programs\\Python\\Python310\\Scripts"
+        - "C:\\Users\\knigh\\AppData\\Local\\Programs\\Python\\Python310"
+        - "C:\\Users\\knigh\\AppData\\Local\\Microsoft\\WindowsApps"
+        - "C:\\Users\\knigh\\AppData\\Local\\Programs\\Microsoft VS Code\\bin"
+        - "C:\\Users\\knigh\\AppData\\Local\\spicetify"
+        - "C:\\Users\\knigh\\AppData\\Roaming\\npm"
+        - "C:\\Users\\knigh\\AppData\\Local\\Microsoft\\WindowsApps"
+        - "C:\\Users\\knigh\\.dotnet\\tools"
+        - "C:\\Users\\knigh\\AppData\\Local\\Programs\\Ollama"
+        - "C:\\Users\\knigh\\AppData\\Local\\Microsoft\\WinGet\\Links"
+      CMAKE_INSTALL_PREFIX: "C:/Program Files/FrameForge"
+      CMAKE_SYSTEM_PREFIX_PATH:
+        - "C:/Program Files"
+        - "C:/Program Files (x86)"
+        - "C:/cmake"
+        - "C:/Program Files/FrameForge"
+  -
+    kind: "try_compile-v1"
+    backtrace:
+      - "C:/cmake/share/cmake-4.5/Modules/CMakeDetermineCompilerABI.cmake:123 (try_compile)"
+      - "C:/cmake/share/cmake-4.5/Modules/CMakeTestCXXCompiler.cmake:26 (CMAKE_DETERMINE_COMPILER_ABI)"
+      - "CMakeLists.txt:2 (project)"
+    checks:
+      - "Detecting CXX compiler ABI info"
+    directories:
+      source: "C:/Users/knigh/Desktop/FrameForge/build/CMakeFiles/CMakeScratch/TryCompile-ekyrnn"
+      binary: "C:/Users/knigh/Desktop/FrameForge/build/CMakeFiles/CMakeScratch/TryCompile-ekyrnn"
+    cmakeVariables:
+      CMAKE_CXX_FLAGS: "/DWIN32 /D_WINDOWS /EHsc"
+      CMAKE_CXX_FLAGS_DEBUG: "/Zi /Ob0 /Od /RTC1"
+      CMAKE_CXX_SCAN_FOR_MODULES: "OFF"
+      CMAKE_CXX_STDLIB_MODULES_JSON: ""
+      CMAKE_EXE_LINKER_FLAGS: "/machine:x64"
+    buildResult:
+      variable: "CMAKE_CXX_ABI_COMPILED"
+      cached: false
+      stdout: |
+        Change Dir: 'C:/Users/knigh/Desktop/FrameForge/build/CMakeFiles/CMakeScratch/TryCompile-ekyrnn'
+        
+        Run Build Command(s): "C:/Program Files (x86)/Microsoft Visual Studio/2022/BuildTools/MSBuild/Current/Bin/amd64/MSBuild.exe" cmTC_41311.vcxproj /p:Configuration=Debug /p:Platform=x64 /p:VisualStudioVersion=17.0 /v:n
+        MSBuild version 17.14.60+43b635718 for .NET Framework
+        Build started 01/12/2026 21:16:09.
+        
+        Project "C:\\Users\\knigh\\Desktop\\FrameForge\\build\\CMakeFiles\\CMakeScratch\\TryCompile-ekyrnn\\cmTC_41311.vcxproj" on node 1 (default targets).
+        PrepareForBuild:
+          Structured output is enabled. The formatting of compiler diagnostics will reflect the error hierarchy. See https://aka.ms/cpp/structured-output for more details.
+          Creating directory "C:\\Users\\knigh\\Desktop\\FrameForge\\build\\CMakeFiles\\CMakeScratch\\TryCompile-ekyrnn\\Debug\\".
+          Creating directory "cmTC_41311.dir\\Debug\\cmTC_41311.tlog\\".
+        InitializeBuildStatus:
+          Creating "cmTC_41311.dir\\Debug\\cmTC_41311.tlog\\unsuccessfulbuild" because "AlwaysCreate" was specified.
+          Touching "cmTC_41311.dir\\Debug\\cmTC_41311.tlog\\unsuccessfulbuild".
+        ClCompile:
+          C:\\Program Files (x86)\\Microsoft Visual Studio\\2022\\BuildTools\\VC\\Tools\\MSVC\\14.44.35207\\bin\\HostX64\\x64\\CL.exe /c /Zi /W1 /WX- /diagnostics:column /Od /Ob0 /D _MBCS /D WIN32 /D _WINDOWS /D _MBCS /D "CMAKE_INTDIR=\\"Debug\\"" /EHsc /RTC1 /MDd /Fo"cmTC_41311.dir\\Debug\\\\" /Fd"cmTC_41311.dir\\Debug\\vc143.pdb" /external:W1 /TP /errorReport:queue "C:\\cmake\\share\\cmake-4.5\\Modules\\CMakeCXXCompilerABI.cpp"
+          Microsoft (R) C/C++ Optimizing Compiler Version 19.44.35230 for x64
+          Copyright (C) Microsoft Corporation.  All rights reserved.
+          cl /c /Zi /W1 /WX- /diagnostics:column /Od /Ob0 /D _MBCS /D WIN32 /D _WINDOWS /D _MBCS /D "CMAKE_INTDIR=\\"Debug\\"" /EHsc /RTC1 /MDd /Fo"cmTC_41311.dir\\Debug\\\\" /Fd"cmTC_41311.dir\\Debug\\vc143.pdb" /external:W1 /TP /errorReport:queue "C:\\cmake\\share\\cmake-4.5\\Modules\\CMakeCXXCompilerABI.cpp"
+          CMakeCXXCompilerABI.cpp
+        Link:
+          C:\\Program Files (x86)\\Microsoft Visual Studio\\2022\\BuildTools\\VC\\Tools\\MSVC\\14.44.35207\\bin\\HostX64\\x64\\link.exe /OUT:"C:\\Users\\knigh\\Desktop\\FrameForge\\build\\CMakeFiles\\CMakeScratch\\TryCompile-ekyrnn\\Debug\\cmTC_41311.exe" /INCREMENTAL /ILK:"cmTC_41311.dir\\Debug\\cmTC_41311.ilk" /NOLOGO kernel32.lib user32.lib gdi32.lib winspool.lib shell32.lib ole32.lib oleaut32.lib uuid.lib comdlg32.lib advapi32.lib /MANIFEST /MANIFESTUAC:"level='asInvoker' uiAccess='false'" /manifest:embed /DEBUG /PDB:"C:/Users/knigh/Desktop/FrameForge/build/CMakeFiles/CMakeScratch/TryCompile-ekyrnn/Debug/cmTC_41311.pdb" /SUBSYSTEM:CONSOLE /TLBID:1 /IMPLIB:"C:/Users/knigh/Desktop/FrameForge/build/CMakeFiles/CMakeScratch/TryCompile-ekyrnn/Debug/cmTC_41311.lib" /MACHINE:X64  /machine:x64 cmTC_41311.dir\\Debug\\CMakeCXXCompilerABI.obj
+          cmTC_41311.vcxproj -> C:\\Users\\knigh\\Desktop\\FrameForge\\build\\CMakeFiles\\CMakeScratch\\TryCompile-ekyrnn\\Debug\\cmTC_41311.exe
+        FinalizeBuildStatus:
+          Deleting file "cmTC_41311.dir\\Debug\\cmTC_41311.tlog\\unsuccessfulbuild".
+          Touching "cmTC_41311.dir\\Debug\\cmTC_41311.tlog\\cmTC_41311.lastbuildstate".
+        Done Building Project "C:\\Users\\knigh\\Desktop\\FrameForge\\build\\CMakeFiles\\CMakeScratch\\TryCompile-ekyrnn\\cmTC_41311.vcxproj" (default targets).
+        
+        Build succeeded.
+            0 Warning(s)
+            0 Error(s)
+        
+        Time Elapsed 00:00:00.53
+        
+      exitCode: 0
+  -
+    kind: "message-v1"
+    backtrace:
+      - "C:/cmake/share/cmake-4.5/Modules/CMakeDetermineCompilerABI.cmake:291 (message)"
+      - "C:/cmake/share/cmake-4.5/Modules/CMakeTestCXXCompiler.cmake:26 (CMAKE_DETERMINE_COMPILER_ABI)"
+      - "CMakeLists.txt:2 (project)"
+    message: |
+      Parsed CXX implicit link information:
+        link line regex: [^( *|.*[/\\])(ld[0-9]*(|\\.[a-rt-z][a-z]*|\\.s[a-np-z][a-z]*|\\.so[a-z]+)|link\\.exe|lld-link(\\.exe)?|CMAKE_LINK_STARTFILE-NOTFOUND|([^/\\]+-)?ld|collect2)[^/\\]*( |$)]
+        linker tool regex: [^[ 	]*(->|"|[0-9]+>[ 	-]*Build:[ 	0-9]+ ms[ 	]*)?[ 	]*(([^"]*[/\\])?(ld[0-9]*(|\\.[a-rt-z][a-z]*|\\.s[a-np-z][a-z]*|\\.so[a-z]+)|link\\.exe|lld-link(\\.exe)?))("|,| |$)]
+        link line: [  C:\\Program Files (x86)\\Microsoft Visual Studio\\2022\\BuildTools\\VC\\Tools\\MSVC\\14.44.35207\\bin\\HostX64\\x64\\link.exe /OUT:"C:\\Users\\knigh\\Desktop\\FrameForge\\build\\CMakeFiles\\CMakeScratch\\TryCompile-ekyrnn\\Debug\\cmTC_41311.exe" /INCREMENTAL /ILK:"cmTC_41311.dir\\Debug\\cmTC_41311.ilk" /NOLOGO kernel32.lib user32.lib gdi32.lib winspool.lib shell32.lib ole32.lib oleaut32.lib uuid.lib comdlg32.lib advapi32.lib /MANIFEST /MANIFESTUAC:"level='asInvoker' uiAccess='false'" /manifest:embed /DEBUG /PDB:"C:/Users/knigh/Desktop/FrameForge/build/CMakeFiles/CMakeScratch/TryCompile-ekyrnn/Debug/cmTC_41311.pdb" /SUBSYSTEM:CONSOLE /TLBID:1 /IMPLIB:"C:/Users/knigh/Desktop/FrameForge/build/CMakeFiles/CMakeScratch/TryCompile-ekyrnn/Debug/cmTC_41311.lib" /MACHINE:X64  /machine:x64 cmTC_41311.dir\\Debug\\CMakeCXXCompilerABI.obj] ==> linker [C:\\Program Files (x86)\\Microsoft Visual Studio\\2022\\BuildTools\\VC\\Tools\\MSVC\\14.44.35207\\bin\\HostX64\\x64\\link.exe]
+        linker tool for 'CXX': C:/Program Files (x86)/Microsoft Visual Studio/2022/BuildTools/VC/Tools/MSVC/14.44.35207/bin/HostX64/x64/link.exe 
+        implicit libs: []
+        implicit objs: []
+        implicit dirs: []
+        implicit fwks: []
+      
+      
+  -
+    kind: "message-v1"
+    backtrace:
+      - "C:/cmake/share/cmake-4.5/Modules/Internal/CMakeDetermineLinkerId.cmake:41 (message)"
+      - "C:/cmake/share/cmake-4.5/Modules/CMakeDetermineCompilerABI.cmake:337 (cmake_determine_linker_id)"
+      - "C:/cmake/share/cmake-4.5/Modules/CMakeTestCXXCompiler.cmake:26 (CMAKE_DETERMINE_COMPILER_ABI)"
+      - "CMakeLists.txt:2 (project)"
+    message: |
+      Running the CXX compiler's linker: "C:/Program Files (x86)/Microsoft Visual Studio/2022/BuildTools/VC/Tools/MSVC/14.44.35207/bin/HostX64/x64/link.exe" "-v"
+      Microsoft (R) Incremental Linker Version 14.44.35230.0
+      Copyright (C) Microsoft Corporation.  All rights reserved.
+...
