@@ -1,4 +1,4 @@
-# FrameForge 0.3.0 — Capture and performance overlay milestone
+# FrameForge 0.4.0 — Experimental RIFE interpolation preview
 
 FrameForge is a C++20 Windows application being developed toward real-time game frame interpolation.
 
@@ -21,7 +21,7 @@ FrameForge is a C++20 Windows application being developed toward real-time game 
 The shortcut uses Windows XInput and targets Xbox-compatible controllers and devices exposing an XInput interface. It checks all four XInput user slots. The four-button hold reduces accidental activation, but games may still bind those buttons; configurable remapping and non-XInput backends (including native PlayStation HID/Steam Input integration) remain future work.
 
 ## Important capture limitations
-This is the first capture milestone, not a finished frame-generation product:
+This is an experimental inference-preview milestone, not a finished in-game frame-generation product:
 - It captures the monitor and crops the selected window; it is not isolated per-window capture.
 - Other windows, overlays, or the cursor may appear over the game in the preview.
 - Keep the game visible and preferably windowed or borderless. Minimized windows cannot be expected to capture correctly.
