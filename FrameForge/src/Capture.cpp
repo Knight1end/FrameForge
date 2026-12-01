@@ -1,0 +1,233 @@
+#include "Capture.h"
+
+#include <d3d11.h>
+#include <dxgi1_2.h>
+#include <algorithm>
+#include <chrono>
+
+#pragma comment(lib, "d3d11.lib")
+#pragma comment(lib, "dxgi.lib")
+
+namespace {
+template <typename T>
+void SafeRelease(T*& value) {
+    if (value) {
+        value->Release();
+        value = nullptr;
+    }
+}
+
+void SetThreadError(std::mutex& mutex, std::wstring& target, const wchar_t* message) {
+    std::lock_guard lock(mutex);
+    target = message;
+}
+}
+
+CaptureSession::~CaptureSession() {
+    Stop();
+}
+
+bool CaptureSession::Start(HWND targetWindow) {
+    Stop();
+    if (!IsWindow(targetWindow)) {
+        std::lock_guard lock(errorMutex_);
+        error_ = L"The selected game window is no longer available.";
+        return false;
+    }
+
+    {
+        std::lock_guard lock(frameMutex_);
+        latestFrame_ = {};
+    }
+    {
+        std::lock_guard lock(errorMutex_);
+        error_.clear();
+    }
+
+    running_ = true;
+    worker_ = std::thread(&CaptureSession::Run, this, targetWindow);
+    return true;
+}
+
+void CaptureSession::Stop() {
+    running_ = false;
+    if (worker_.joinable())
+        worker_.join();
+}
+
+bool CaptureSession::GetLatestFrame(CaptureFrame& frame) {
+    std::lock_guard lock(frameMutex_);
+    if (latestFrame_.bgra.empty())
+        return false;
+    frame = latestFrame_;
+    return true;
+}
+
+std::wstring CaptureSession::GetError() {
+    std::lock_guard lock(errorMutex_);
+    return error_;
+}
+
+void CaptureSession::Run(HWND targetWindow) {
+    IDXGIFactory1* factory = nullptr;
+    IDXGIAdapter1* adapter = nullptr;
+    IDXGIOutput* output = nullptr;
+    IDXGIOutput1* output1 = nullptr;
+    IDXGIOutputDuplication* duplication = nullptr;
+    ID3D11Device* device = nullptr;
+    ID3D11DeviceContext* context = nullptr;
+    ID3D11Texture2D* staging = nullptr;
+
+    auto fail = [&](const wchar_t* message) {
+        SetThreadError(errorMutex_, error_, message);
+        running_ = false;
+    };
+
+    HMONITOR targetMonitor = MonitorFromWindow(targetWindow, MONITOR_DEFAULTTONEAREST);
+    if (FAILED(CreateDXGIFactory1(__uuidof(IDXGIFactory1),
+        reinterpret_cast<void**>(&factory)))) {
+        fail(L"Could not create the DXGI factory.");
+        goto cleanup;
+    }
+
+    for (UINT a = 0; factory->EnumAdapters1(a, &adapter) != DXGI_ERROR_NOT_FOUND; ++a) {
+        for (UINT o = 0; adapter->EnumOutputs(o, &output) != DXGI_ERROR_NOT_FOUND; ++o) {
+            DXGI_OUTPUT_DESC outputDesc{};
+            if (SUCCEEDED(output->GetDesc(&outputDesc)) && outputDesc.Monitor == targetMonitor)
+                break;
+            SafeRelease(output);
+        }
+        if (output) break;
+        SafeRelease(adapter);
+    }
+
+    if (!adapter || !output) {
+        fail(L"Could not find the display containing the selected game.");
+        goto cleanup;
+    }
+
+    {
+        D3D_FEATURE_LEVEL featureLevel{};
+        const D3D_FEATURE_LEVEL levels[] = {
+            D3D_FEATURE_LEVEL_11_1, D3D_FEATURE_LEVEL_11_0,
+            D3D_FEATURE_LEVEL_10_1, D3D_FEATURE_LEVEL_10_0
+        };
+        HRESULT hr = D3D11CreateDevice(adapter, D3D_DRIVER_TYPE_UNKNOWN, nullptr,
+            D3D11_CREATE_DEVICE_BGRA_SUPPORT, levels, ARRAYSIZE(levels),
+            D3D11_SDK_VERSION, &device, &featureLevel, &context);
+        if (FAILED(hr)) {
+            fail(L"Could not create the Direct3D 11 device.");
+            goto cleanup;
+        }
+    }
+
+    if (FAILED(output->QueryInterface(__uuidof(IDXGIOutput1),
+        reinterpret_cast<void**>(&output1))) ||
+        FAILED(output1->DuplicateOutput(device, &duplication))) {
+        fail(L"Desktop Duplication could not start. Try windowed or borderless mode.");
+        goto cleanup;
+    }
+
+    while (running_ && IsWindow(targetWindow)) {
+        DXGI_OUTDUPL_FRAME_INFO frameInfo{};
+        IDXGIResource* desktopResource = nullptr;
+        HRESULT hr = duplication->AcquireNextFrame(100, &frameInfo, &desktopResource);
+        if (hr == DXGI_ERROR_WAIT_TIMEOUT)
+            continue;
+        if (hr == DXGI_ERROR_ACCESS_LOST) {
+            fail(L"Display capture was interrupted. Stop and start capture again.");
+            break;
+        }
+        if (FAILED(hr)) {
+            fail(L"Failed while acquiring a desktop frame.");
+            break;
+        }
+
+        ID3D11Texture2D* desktopTexture = nullptr;
+        hr = desktopResource->QueryInterface(__uuidof(ID3D11Texture2D),
+            reinterpret_cast<void**>(&desktopTexture));
+        SafeRelease(desktopResource);
+        if (FAILED(hr) || !desktopTexture) {
+            duplication->ReleaseFrame();
+            fail(L"Could not access the captured desktop image.");
+            break;
+        }
+
+        D3D11_TEXTURE2D_DESC desc{};
+        desktopTexture->GetDesc(&desc);
+        if (!staging) {
+            desc.Usage = D3D11_USAGE_STAGING;
+            desc.BindFlags = 0;
+            desc.MiscFlags = 0;
+            desc.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
+            if (FAILED(device->CreateTexture2D(&desc, nullptr, &staging))) {
+                SafeRelease(desktopTexture);
+                duplication->ReleaseFrame();
+                fail(L"Could not create the CPU-readable capture surface.");
+                break;
+            }
+        }
+
+        context->CopyResource(staging, desktopTexture);
+        SafeRelease(desktopTexture);
+
+        RECT windowRect{};
+        if (!GetWindowRect(targetWindow, &windowRect)) {
+            duplication->ReleaseFrame();
+            fail(L"Could not read the selected game window bounds.");
+            break;
+        }
+
+        DXGI_OUTPUT_DESC outputDesc{};
+        output->GetDesc(&outputDesc);
+        const RECT desktopRect = outputDesc.DesktopCoordinates;
+        const int left = std::clamp(windowRect.left - desktopRect.left, 0L,
+                                    static_cast<LONG>(desc.Width));
+        const int top = std::clamp(windowRect.top - desktopRect.top, 0L,
+                                   static_cast<LONG>(desc.Height));
+        const int right = std::clamp(windowRect.right - desktopRect.left, 0L,
+                                     static_cast<LONG>(desc.Width));
+        const int bottom = std::clamp(windowRect.bottom - desktopRect.top, 0L,
+                                      static_cast<LONG>(desc.Height));
+
+        if (right > left && bottom > top) {
+            D3D11_MAPPED_SUBRESOURCE mapped{};
+            if (SUCCEEDED(context->Map(staging, 0, D3D11_MAP_READ, 0, &mapped))) {
+                CaptureFrame frame;
+                frame.width = right - left;
+                frame.height = bottom - top;
+                frame.bgra.resize(static_cast<size_t>(frame.width) * frame.height * 4);
+                const auto* source = static_cast<const std::uint8_t*>(mapped.pData);
+                for (int y = 0; y < frame.height; ++y) {
+                    const auto* srcRow = source +
+                        static_cast<size_t>(top + y) * mapped.RowPitch +
+                        static_cast<size_t>(left) * 4;
+                    auto* dstRow = frame.bgra.data() +
+                        static_cast<size_t>(y) * frame.width * 4;
+                    std::copy_n(srcRow, static_cast<size_t>(frame.width) * 4, dstRow);
+                }
+                context->Unmap(staging, 0);
+                {
+                    std::lock_guard lock(frameMutex_);
+                    latestFrame_ = std::move(frame);
+                }
+            }
+        }
+
+        duplication->ReleaseFrame();
+    }
+
+    if (running_ && !IsWindow(targetWindow))
+        fail(L"The selected game window was closed.");
+
+cleanup:
+    SafeRelease(staging);
+    SafeRelease(duplication);
+    SafeRelease(output1);
+    SafeRelease(output);
+    SafeRelease(adapter);
+    SafeRelease(context);
+    SafeRelease(device);
+    SafeRelease(factory);
+    running_ = false;
+}
