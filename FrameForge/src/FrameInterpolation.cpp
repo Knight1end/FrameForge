@@ -7,6 +7,60 @@
 #include <stdexcept>
 #include <string>
 #include <vector>
+#include <windows.h>
+
+namespace {
+// ONNX Runtime loads CUDA/cuDNN DLLs lazily when the first convolution runs.
+// Register their actual install directories before creating the CUDA session.
+void AddRuntimeDllDirectory(const std::wstring& directory) {
+    if (directory.empty() || !std::filesystem::is_directory(directory)) return;
+    static std::vector< DLL_DIRECTORY_COOKIE > cookies;
+    static std::vector<std::wstring> registered;
+    if (std::find(registered.begin(), registered.end(), directory) != registered.end()) return;
+    if (AddDllDirectory(directory.c_str())) {
+        cookies.push_back(AddDllDirectory(directory.c_str()));
+        registered.push_back(directory);
+    }
+    wchar_t oldPath[32767]{};
+    const DWORD length = GetEnvironmentVariableW(L"PATH", oldPath, static_cast<DWORD>(std::size(oldPath)));
+    std::wstring newPath = directory + L";";
+    if (length && length < std::size(oldPath)) newPath += oldPath;
+    SetEnvironmentVariableW(L"PATH", newPath.c_str());
+}
+
+void ConfigureCudaDllSearchPath() {
+    SetDefaultDllDirectories(LOAD_LIBRARY_SEARCH_DEFAULT_DIRS | LOAD_LIBRARY_SEARCH_USER_DIRS);
+    wchar_t value[32767]{};
+    DWORD n = GetEnvironmentVariableW(L"CUDA_PATH", value, static_cast<DWORD>(std::size(value)));
+    if (n && n < std::size(value)) AddRuntimeDllDirectory(std::wstring(value) + L"\\bin");
+
+    n = GetEnvironmentVariableW(L"CUDNN_ROOT", value, static_cast<DWORD>(std::size(value)));
+    if (n && n < std::size(value)) {
+        const std::filesystem::path root(value);
+        for (const auto& candidate : { root, root / L"bin", root / L"bin\\x64",
+                root / L"bin\\13.5\\x64", root / L"bin\\12.9\\x64" }) {
+            if (std::filesystem::exists(candidate / L"cudnn64_9.dll"))
+                AddRuntimeDllDirectory(candidate.wstring());
+        }
+    }
+
+    wchar_t programFiles[MAX_PATH]{};
+    n = GetEnvironmentVariableW(L"ProgramFiles", programFiles, MAX_PATH);
+    if (!n || n >= MAX_PATH) return;
+    const std::filesystem::path cudnnRoot = std::filesystem::path(programFiles) / L"NVIDIA\\CUDNN";
+    std::error_code ec;
+    if (!std::filesystem::is_directory(cudnnRoot, ec)) return;
+    for (const auto& version : std::filesystem::directory_iterator(cudnnRoot, ec)) {
+        if (ec || !version.is_directory(ec)) continue;
+        const auto bin = version.path() / L"bin";
+        for (const auto& candidate : { bin / L"13.5\\x64", bin / L"12.9\\x64",
+                bin / L"x64", bin }) {
+            if (std::filesystem::exists(candidate / L"cudnn64_9.dll"))
+                AddRuntimeDllDirectory(candidate.wstring());
+        }
+    }
+}
+}
 
 FrameInterpolationEngine::~FrameInterpolationEngine() { Stop(); }
 
@@ -21,6 +75,7 @@ bool FrameInterpolationEngine::Start(const std::wstring& modelPath, bool require
     return false;
 #else
     try {
+        if (requireCuda) ConfigureCudaDllSearchPath();
         if (!std::filesystem::exists(modelPath)) {
             error = L"RIFE model not found: " + modelPath + L". Run Setup-AI.bat.";
             std::lock_guard lock(mutex_); status_ = error; return false;
