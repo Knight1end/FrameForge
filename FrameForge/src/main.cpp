@@ -158,7 +158,7 @@ void PollControllerHotkey() {
 }
 
 void PaintPreview(HDC dc) {
-    RECT area{ 488, 88, 1060, 590 };
+    RECT area{ 492, 112, 1060, 580 };
     HBRUSH background = CreateSolidBrush(RGB(22, 25, 31));
     FillRect(dc, &area, background);
     DeleteObject(background);
@@ -170,9 +170,9 @@ void PaintPreview(HDC dc) {
     const CaptureFrame& previewFrame = g_generatedFrame.bgra.empty() ? g_frame : g_generatedFrame;
     if (previewFrame.bgra.empty()) {
         const wchar_t* message = L"Live capture preview";
-        TextOutW(dc, 510, 112, message, lstrlenW(message));
+        DrawUiText(dc, message, 512, 132, 28, RGB(224, 231, 242), FW_SEMIBOLD, 14);
         const wchar_t* detail = L"Select a game window and press Start.";
-        TextOutW(dc, 510, 140, detail, lstrlenW(detail));
+        DrawUiText(dc, detail, 512, 166, 24, RGB(139, 151, 170), FW_NORMAL, 10);
         return;
     }
 
@@ -218,7 +218,7 @@ void PaintPreview(HDC dc) {
         : std::wstring(L"  |  RIFE midpoint  |  ") + std::to_wstring(g_inferenceMs) + L" ms inference";
     const std::wstring size = std::to_wstring(previewFrame.width) + L" x " +
         std::to_wstring(previewFrame.height) + previewMode;
-    TextOutW(dc, 488, 602, size.c_str(), static_cast<int>(size.size()));
+    DrawUiText(dc, size.c_str(), 500, 584, 20, RGB(151, 163, 181), FW_NORMAL, 8);
 }
 
 LRESULT CALLBACK WindowProc(HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam) {
@@ -238,13 +238,13 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT message, WPARAM wParam, LPARAM lPara
         make(L"STATIC", L"FRAMEFORGE", SS_LEFT, 24, 18, 360, 34, 0);
         make(L"STATIC", L"Window capture + RIFE AI interpolation  |  DirectX 11", SS_LEFT,
              24, 52, 420, 22, 0);
-        make(L"STATIC", L"Detected windows", SS_LEFT, 24, 92, 250, 22, 0);
+        make(L"STATIC", L"GAME SOURCE  /  DETECTED WINDOWS", SS_LEFT, 24, 92, 420, 22, 0);
         g_list = make(L"LISTBOX", L"", LBS_NOTIFY | WS_VSCROLL | WS_BORDER,
                       24, 118, 432, 472, ID_WINDOWS);
         make(L"BUTTON", L"Refresh", BS_PUSHBUTTON, 24, 610, 112, 34, ID_REFRESH);
         g_start = make(L"BUTTON", L"Start capture", BS_PUSHBUTTON, 148, 610, 132, 34, ID_START);
         g_stop = make(L"BUTTON", L"Stop", BS_PUSHBUTTON, 292, 610, 112, 34, ID_STOP);
-        g_status = make(L"STATIC", L"Starting...", SS_LEFT, 24, 664, 1036, 32, ID_STATUS);
+        g_status = make(L"STATIC", L"Starting...", SS_LEFT, 24, 690, 1036, 24, ID_STATUS);
         EnableWindow(g_stop, FALSE);
         RefreshWindows();
         if (!g_overlay.Initialize())
@@ -350,10 +350,31 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT message, WPARAM wParam, LPARAM lPara
             dc, client.right - client.left, client.bottom - client.top);
         HGDIOBJ oldBitmap = SelectObject(backBuffer, backBitmap);
 
-        HBRUSH background = CreateSolidBrush(RGB(32, 35, 42));
+        HBRUSH background = CreateSolidBrush(RGB(17, 20, 27));
         FillRect(backBuffer, &client, background);
         DeleteObject(background);
+        DrawUiText(backBuffer, L"FRAMEFORGE", 24, 12, 30, RGB(239, 243, 250), FW_BOLD, 18);
+        DrawUiText(backBuffer, L"GPU FRAME INTERPOLATION WORKSPACE", 190, 18, 22, RGB(119, 137, 160), FW_SEMIBOLD, 8);
+        RECT line{ 24, 76, 1076, 77 };
+        HBRUSH lineBrush = CreateSolidBrush(RGB(45, 53, 66));
+        FillRect(backBuffer, &line, lineBrush); DeleteObject(lineBrush);
+        RECT sourcePanel{ 14, 84, 470, 680 };
+        RECT previewPanel{ 480, 84, 1076, 608 };
+        DrawPanel(backBuffer, sourcePanel, RGB(23, 27, 35), RGB(43, 51, 64));
+        DrawPanel(backBuffer, previewPanel, RGB(23, 27, 35), RGB(43, 51, 64));
+        DrawUiText(backBuffer, L"SELECT A GAME WINDOW", 28, 91, 20, RGB(174, 188, 208), FW_SEMIBOLD, 9);
+        DrawUiText(backBuffer, L"LIVE PREVIEW", 500, 91, 20, RGB(174, 188, 208), FW_SEMIBOLD, 9);
         PaintPreview(backBuffer);
+        const std::wstring captureValue = g_running ? std::to_wstring(static_cast<int>(g_captureFps + 0.5f)) : L"--";
+        const std::wstring generatedValue = (g_running && g_aiReady) ? std::to_wstring(static_cast<int>(g_generatedFps + 0.5f)) : L"--";
+        const std::wstring ageValue = g_running ? std::to_wstring(static_cast<int>(g_captureAgeMs + 0.5f)) : L"--";
+        const std::wstring inferenceValue = (g_running && g_aiReady) ? std::to_wstring(static_cast<int>(g_inferenceMs + 0.5f)) : L"--";
+        DrawMetric(backBuffer, 492, L"CAPTURE FPS", captureValue, L"FPS", RGB(103, 190, 255));
+        DrawMetric(backBuffer, 636, L"RIFE OUTPUT", generatedValue, L"FPS", RGB(104, 220, 166));
+        DrawMetric(backBuffer, 780, L"CAPTURE AGE", ageValue, L"ms", RGB(237, 190, 105));
+        DrawMetric(backBuffer, 924, L"INFERENCE", inferenceValue, L"ms", RGB(192, 160, 255));
+        DrawUiText(backBuffer, g_running ? L"CAPTURE ACTIVE" : L"CAPTURE STOPPED",
+            28, 650, 18, g_running ? RGB(104, 220, 166) : RGB(145, 157, 176), FW_SEMIBOLD, 8);
 
         BitBlt(dc, client.left, client.top,
             client.right - client.left, client.bottom - client.top,
@@ -387,14 +408,14 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int showCommand) {
     wc.lpfnWndProc = WindowProc;
     wc.hInstance = instance;
     wc.hCursor = LoadCursorW(nullptr, IDC_ARROW);
-    wc.hbrBackground = reinterpret_cast<HBRUSH>(COLOR_WINDOW + 1);
+    wc.hbrBackground = CreateSolidBrush(RGB(17, 20, 27));
     wc.lpszClassName = CLASS_NAME;
 
     if (!RegisterClassExW(&wc)) return 1;
 
-    HWND hwnd = CreateWindowExW(0, CLASS_NAME, L"FrameForge - Frame Generation",
+    HWND hwnd = CreateWindowExW(0, CLASS_NAME, L"FrameForge | GPU Frame Interpolation",
         WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX,
-        CW_USEDEFAULT, CW_USEDEFAULT, 1100, 760, nullptr, nullptr, instance, nullptr);
+        CW_USEDEFAULT, CW_USEDEFAULT, 1100, 790, nullptr, nullptr, instance, nullptr);
     if (!hwnd) return 1;
 
     ShowWindow(hwnd, showCommand);
