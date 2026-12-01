@@ -1,13 +1,14 @@
 $ErrorActionPreference = "Stop"
 $root = $PSScriptRoot
-$ortVersion = "1.27.0"
+$ortVersion = "1.32.0"
+$ortPackageSha256 = "485c1af4e5719d7336c2f1cdf6d3342a3fcec88d3bad9621e33a283fff77c4c7"
 $modelSha256 = "76e4cef9ab42fa7dd4e8f6e4aba47462051e3faa969e4bca6479784fbab0ac6f"
 $ortDir = Join-Path $root "onnxruntime-gpu"
 $modelDir = Join-Path $root "models"
 New-Item -ItemType Directory -Force -Path $modelDir | Out-Null
 
 Write-Host "FrameForge AI dependency setup" -ForegroundColor Cyan
-Write-Host "Downloads ONNX Runtime CUDA and the MIT-licensed RIFE 4.9 ONNX model."
+Write-Host "Downloads ONNX Runtime 1.32 CUDA 13 and the MIT-licensed RIFE 4.9 ONNX model."
 Write-Host "CUDA Toolkit 13.x and cuDNN 9.x must already be installed."
 
 $cudaBin = $null
@@ -32,35 +33,74 @@ if (-not $cudaBin) { Write-Warning "CUDA_PATH/bin was not found. Install CUDA To
 if (-not $cudnnBin) { Write-Warning "cuDNN 9 DLL cudnn64_9.dll was not found. Install cuDNN 9 and set CUDNN_ROOT." }
 
 $ortHeader = Join-Path $ortDir "include\onnxruntime_cxx_api.h"
-if (-not (Test-Path $ortHeader) -or -not (Test-Path (Join-Path $ortDir "lib\onnxruntime_providers_cuda.dll"))) {
-    $zip = Join-Path $env:TEMP "onnxruntime-win-x64-gpu_cuda13-$ortVersion.zip"
-    $url = "https://github.com/microsoft/onnxruntime/releases/download/v$ortVersion/onnxruntime-win-x64-gpu_cuda13-$ortVersion.zip"
-    Write-Host "Downloading ONNX Runtime $ortVersion GPU package..."
-    Invoke-WebRequest -Uri $url -OutFile $zip
-    if (Test-Path $ortDir) { Remove-Item -Recurse -Force $ortDir }
-    $extractDir = Join-Path $env:TEMP "ff-ort-extract"
-    if (Test-Path $extractDir) { Remove-Item -Recurse -Force $extractDir }
-    New-Item -ItemType Directory -Force -Path $extractDir | Out-Null
-    Expand-Archive -Path $zip -DestinationPath $extractDir -Force
-    $extracted = Get-ChildItem $extractDir -Directory | Select-Object -First 1
-    if (-not $extracted) { throw "ONNX Runtime archive did not contain an expected folder." }
-    Move-Item $extracted.FullName $ortDir
-    Remove-Item $zip -Force
+$ortLib = Join-Path $ortDir "lib\onnxruntime.lib"
+$cudaProvider = Join-Path $ortDir "lib\onnxruntime_providers_cuda.dll"
+if (-not (Test-Path $ortHeader) -or -not (Test-Path $ortLib) -or -not (Test-Path $cudaProvider)) {
+    $package = Join-Path $env:TEMP "microsoft.ml.onnxruntime.gpu.windows.$ortVersion.nupkg"
+    $packageUrl = "https://api.nuget.org/v3-flatcontainer/microsoft.ml.onnxruntime.gpu.windows/$ortVersion/microsoft.ml.onnxruntime.gpu.windows.$ortVersion.nupkg"
+    Write-Host "Downloading official ONNX Runtime GPU Windows NuGet package..."
+    Invoke-WebRequest -Uri $packageUrl -OutFile $package
+    $actualPackageHash = (Get-FileHash $package -Algorithm SHA256).Hash.ToLowerInvariant()
+    if ($actualPackageHash -ne $ortPackageSha256) {
+        Remove-Item $package -Force
+        throw "ONNX Runtime package SHA-256 mismatch. Expected $ortPackageSha256 but received $actualPackageHash"
+    }
+
+    $stage = Join-Path $env:TEMP "frameforge-ort-stage"
+    if (Test-Path $stage) { Remove-Item $stage -Recurse -Force }
+    $unpacked = Join-Path $stage "package"
+    New-Item -ItemType Directory -Force -Path $unpacked | Out-Null
+    Expand-Archive -Path $package -DestinationPath $unpacked -Force
+    Remove-Item $package -Force
+
+    $headerRoot = Join-Path $unpacked "buildTransitive\native\include"
+    if (-not (Test-Path $headerRoot)) { $headerRoot = Join-Path $unpacked "build\native\include" }
+    $nativeRoot = Join-Path $unpacked "runtimes\win-x64\native"
+    if (-not (Test-Path $headerRoot) -or -not (Test-Path $nativeRoot)) {
+        throw "NuGet package layout did not contain expected native headers and win-x64 runtime files."
+    }
+
+    $stageSdk = Join-Path $stage "sdk"
+    $includeDir = Join-Path $stageSdk "include"
+    $libDir = Join-Path $stageSdk "lib"
+    New-Item -ItemType Directory -Force -Path $includeDir,$libDir | Out-Null
+    Get-ChildItem $headerRoot -Filter "*.h" -File -Recurse | ForEach-Object {
+        $relative = $_.FullName.Substring($headerRoot.Length).TrimStart('\','/')
+        $destination = Join-Path $includeDir $relative
+        New-Item -ItemType Directory -Force -Path (Split-Path $destination) | Out-Null
+        Copy-Item $_.FullName $destination -Force
+    }
+    $cudaFactoryHeader = Get-ChildItem $headerRoot -Filter "cuda_provider_factory.h" -File -Recurse | Select-Object -First 1
+    if ($cudaFactoryHeader -and -not (Test-Path (Join-Path $includeDir "cuda_provider_factory.h"))) {
+        Copy-Item $cudaFactoryHeader.FullName (Join-Path $includeDir "cuda_provider_factory.h") -Force
+    }
+    Copy-Item (Join-Path $nativeRoot "*") $libDir -Recurse -Force
+    if (-not (Test-Path (Join-Path $libDir "onnxruntime.lib")) -or
+        -not (Test-Path (Join-Path $libDir "onnxruntime.dll")) -or
+        -not (Test-Path (Join-Path $libDir "onnxruntime_providers_cuda.dll"))) {
+        throw "NuGet package did not contain the required ONNX Runtime import library/runtime/CUDA provider."
+    }
+
+    if (Test-Path $ortDir) { Remove-Item $ortDir -Recurse -Force }
+    Move-Item $stageSdk $ortDir
+    Remove-Item $stage -Recurse -Force
 }
-if (-not (Test-Path $ortHeader) -or -not (Test-Path (Join-Path $ortDir "lib\onnxruntime.lib")) -or -not (Test-Path (Join-Path $ortDir "lib\onnxruntime_providers_cuda.dll"))) { throw "ONNX Runtime CUDA package is incomplete (headers, import library, or CUDA provider DLL missing)." }
+if (-not (Test-Path $ortHeader) -or -not (Test-Path $ortLib) -or -not (Test-Path $cudaProvider)) {
+    throw "ONNX Runtime CUDA SDK is incomplete."
+}
 $env:ORT_ROOT = $ortDir
 [Environment]::SetEnvironmentVariable("ORT_ROOT", $ortDir, "User")
-Write-Host "ONNX Runtime installed to $ortDir" -ForegroundColor Green
+Write-Host "ONNX Runtime CUDA SDK installed to $ortDir" -ForegroundColor Green
 
 $model = Join-Path $modelDir "rife49.onnx"
-if (-not (Test-Path $model) -or (Get-FileHash $model -Algorithm SHA256).Hash.ToLowerInvariant() -ne "$modelSha256") {
+if (-not (Test-Path $model) -or (Get-FileHash $model -Algorithm SHA256).Hash.ToLowerInvariant() -ne $modelSha256) {
     Write-Host "Downloading RIFE 4.9 ONNX model (21.5 MB)..."
-    Invoke-WebRequest -Uri "https://huggingface.co/edgetools/rife/resolve/main/rife49.onnx" -OutFile "$model"
+    Invoke-WebRequest -Uri "https://huggingface.co/edgetools/rife/resolve/main/rife49.onnx" -OutFile $model
 }
-$actual = (Get-FileHash $model -Algorithm SHA256).Hash.ToLowerInvariant()
-if ($actual -ne "$modelSha256") {
+$actualModelHash = (Get-FileHash $model -Algorithm SHA256).Hash.ToLowerInvariant()
+if ($actualModelHash -ne $modelSha256) {
     Remove-Item $model -Force
-    throw "RIFE model SHA-256 mismatch. Expected $modelSha256 but received $actual"
+    throw "RIFE model SHA-256 mismatch. Expected $modelSha256 but received $actualModelHash"
 }
 Write-Host "RIFE model verified (SHA-256 $modelSha256)." -ForegroundColor Green
 
@@ -78,5 +118,5 @@ if ($pathItems.Count -gt 0) {
 Write-Host ""
 Write-Host "Next: ensure CUDA 13.x and cuDNN 9.x DLLs are available on PATH."
 Write-Host "Then rebuild: cmake -S . -B build -A x64 ; cmake --build build --config Release"
-Write-Host "The CUDA provider will not silently fall back to CPU."
+Write-Host "The CUDA provider must register successfully; FrameForge will report an error rather than use a CPU-only session."
 Read-Host "Press Enter to close"
