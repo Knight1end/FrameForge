@@ -198,8 +198,11 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT message, WPARAM wParam, LPARAM lPara
         if (wParam == TIMER_CAPTURE && g_running) {
             CaptureFrame next;
             if (g_capture.GetLatestFrame(next) && next.sequence != g_lastFrameSequence) {
+                if (g_lastFrameSequence != 0 && next.sequence > g_lastFrameSequence)
+                    g_framesInWindow += next.sequence - g_lastFrameSequence;
+                else
+                    ++g_framesInWindow;
                 g_lastFrameSequence = next.sequence;
-                ++g_framesInWindow;
                 g_frame = std::move(next);
                 InvalidateRect(hwnd, nullptr, FALSE);
             }
