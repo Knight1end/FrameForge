@@ -75,11 +75,16 @@ if (-not (Test-Path $ortHeader) -or -not (Test-Path $ortLib) -or -not (Test-Path
         Copy-Item $cudaFactoryHeader.FullName (Join-Path $includeDir "cuda_provider_factory.h") -Force
     }
     Copy-Item (Join-Path $nativeRoot "*") $libDir -Recurse -Force
+    foreach ($requiredFile in @("onnxruntime.lib", "onnxruntime.dll", "onnxruntime_providers_cuda.dll")) {
+        if (-not (Test-Path (Join-Path $libDir $requiredFile))) {
+            $foundFile = Get-ChildItem $unpacked -Filter $requiredFile -File -Recurse | Select-Object -First 1
+            if ($foundFile) { Copy-Item $foundFile.FullName (Join-Path $libDir $requiredFile) -Force }
+        }
+    }
     Get-ChildItem $unpacked -File | Where-Object { $_.Name -match "^(LICENSE|ThirdPartyNotices)" } | Copy-Item -Destination $stageSdk -Force
-    if (-not (Test-Path (Join-Path $libDir "onnxruntime.lib")) -or
-        -not (Test-Path (Join-Path $libDir "onnxruntime.dll")) -or
-        -not (Test-Path (Join-Path $libDir "onnxruntime_providers_cuda.dll"))) {
-        throw "NuGet package did not contain the required ONNX Runtime import library/runtime/CUDA provider."
+    $missing = @("onnxruntime.lib", "onnxruntime.dll", "onnxruntime_providers_cuda.dll") | Where-Object { -not (Test-Path (Join-Path $libDir $_)) }
+    if ($missing.Count -gt 0) {
+        throw "NuGet package staging missing: $($missing -join ', '). Native package contents: $((Get-ChildItem $unpacked -File -Recurse | Select-Object -ExpandProperty FullName) -join '; ')"
     }
 
     if (Test-Path $ortDir) { Remove-Item $ortDir -Recurse -Force }
