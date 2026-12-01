@@ -186,10 +186,35 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT message, WPARAM wParam, LPARAM lPara
             return 0;
         }
         break;
+    case WM_ERASEBKGND:
+        // The entire client area is painted from an off-screen buffer in WM_PAINT.
+        // Suppressing the separate erase prevents visible flashes between frames.
+        return 1;
     case WM_PAINT: {
         PAINTSTRUCT ps{};
         HDC dc = BeginPaint(hwnd, &ps);
-        PaintPreview(dc);
+        RECT client{};
+        GetClientRect(hwnd, &client);
+
+        // Render the parent window into a memory bitmap, then present it in one
+        // BitBlt. This avoids exposing partially redrawn preview frames.
+        HDC backBuffer = CreateCompatibleDC(dc);
+        HBITMAP backBitmap = CreateCompatibleBitmap(
+            dc, client.right - client.left, client.bottom - client.top);
+        HGDIOBJ oldBitmap = SelectObject(backBuffer, backBitmap);
+
+        HBRUSH background = CreateSolidBrush(RGB(32, 35, 42));
+        FillRect(backBuffer, &client, background);
+        DeleteObject(background);
+        PaintPreview(backBuffer);
+
+        BitBlt(dc, client.left, client.top,
+            client.right - client.left, client.bottom - client.top,
+            backBuffer, 0, 0, SRCCOPY);
+
+        SelectObject(backBuffer, oldBitmap);
+        DeleteObject(backBitmap);
+        DeleteDC(backBuffer);
         EndPaint(hwnd, &ps);
         return 0;
     }
