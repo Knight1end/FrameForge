@@ -105,9 +105,24 @@ void PaintPreview(HDC dc) {
     const int x = area.left + (area.right - area.left - width) / 2;
     const int y = area.top + (area.bottom - area.top - height) / 2;
 
-    StretchDIBits(dc, x, y, width, height, 0, 0,
-        g_frame.width, g_frame.height, g_frame.bgra.data(),
-        &info, DIB_RGB_COLORS, SRCCOPY);
+    // Keep the full-resolution frame in memory and use GDI's highest-quality
+    // stretch mode only for the on-screen preview. HALFTONE is substantially
+    // better than the default COLORONCOLOR mode when reducing game frames.
+    const int saved = SaveDC(dc);
+    if (width == g_frame.width && height == g_frame.height) {
+        // Avoid resampling entirely when the preview happens to be 1:1.
+        SetDIBitsToDevice(dc, x, y, g_frame.width, g_frame.height,
+            0, 0, 0, g_frame.height, g_frame.bgra.data(),
+            &info, DIB_RGB_COLORS);
+    } else {
+        SetStretchBltMode(dc, HALFTONE);
+        SetBrushOrgEx(dc, 0, 0, nullptr);
+        StretchDIBits(dc, x, y, width, height, 0, 0,
+            g_frame.width, g_frame.height, g_frame.bgra.data(),
+            &info, DIB_RGB_COLORS, SRCCOPY);
+    }
+    if (saved != 0)
+        RestoreDC(dc, saved);
 
     const std::wstring size = std::to_wstring(g_frame.width) + L" x " +
         std::to_wstring(g_frame.height) + L"  |  Desktop capture preview";
