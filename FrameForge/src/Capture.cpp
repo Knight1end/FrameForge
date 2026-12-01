@@ -220,24 +220,35 @@ void CaptureSession::Run(HWND targetWindow) {
 
         context->CopyResource(staging, desktopTexture);
 
-        RECT windowRect{};
-        if (!GetWindowRect(targetWindow, &windowRect)) {
+        // Capture the client area rather than the outer window rectangle:
+        // this excludes the title bar and non-client borders from the game image.
+        RECT clientRect{};
+        if (!GetClientRect(targetWindow, &clientRect)) {
             SafeRelease(desktopTexture);
             duplication->ReleaseFrame();
-            fail(L"Could not read the selected game window bounds.");
+            fail(L"Could not read the selected game client area.");
+            break;
+        }
+        POINT clientTopLeft{ clientRect.left, clientRect.top };
+        POINT clientBottomRight{ clientRect.right, clientRect.bottom };
+        if (!ClientToScreen(targetWindow, &clientTopLeft) ||
+            !ClientToScreen(targetWindow, &clientBottomRight)) {
+            SafeRelease(desktopTexture);
+            duplication->ReleaseFrame();
+            fail(L"Could not convert the game client area to screen coordinates.");
             break;
         }
 
         DXGI_OUTPUT_DESC outputDesc{};
         output->GetDesc(&outputDesc);
         const RECT desktopRect = outputDesc.DesktopCoordinates;
-        const int left = std::clamp(windowRect.left - desktopRect.left, 0L,
+        const int left = std::clamp(clientTopLeft.x - desktopRect.left, 0L,
                                     static_cast<LONG>(desc.Width));
-        const int top = std::clamp(windowRect.top - desktopRect.top, 0L,
+        const int top = std::clamp(clientTopLeft.y - desktopRect.top, 0L,
                                    static_cast<LONG>(desc.Height));
-        const int right = std::clamp(windowRect.right - desktopRect.left, 0L,
+        const int right = std::clamp(clientBottomRight.x - desktopRect.left, 0L,
                                      static_cast<LONG>(desc.Width));
-        const int bottom = std::clamp(windowRect.bottom - desktopRect.top, 0L,
+        const int bottom = std::clamp(clientBottomRight.y - desktopRect.top, 0L,
                                       static_cast<LONG>(desc.Height));
 
         if (right > left && bottom > top) {
