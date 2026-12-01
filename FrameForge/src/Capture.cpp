@@ -186,12 +186,21 @@ void CaptureSession::Run(HWND targetWindow) {
             break;
         }
 
-        if (!staging) {
-            desc.Usage = D3D11_USAGE_STAGING;
-            desc.BindFlags = 0;
-            desc.MiscFlags = 0;
-            desc.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
-            if (FAILED(device->CreateTexture2D(&desc, nullptr, &staging))) {
+        bool recreateStaging = (staging == nullptr);
+        if (staging) {
+            D3D11_TEXTURE2D_DESC stagingDesc{};
+            staging->GetDesc(&stagingDesc);
+            recreateStaging = stagingDesc.Width != desc.Width ||
+                stagingDesc.Height != desc.Height || stagingDesc.Format != desc.Format;
+        }
+        if (recreateStaging) {
+            SafeRelease(staging);
+            D3D11_TEXTURE2D_DESC stagingDesc = desc;
+            stagingDesc.Usage = D3D11_USAGE_STAGING;
+            stagingDesc.BindFlags = 0;
+            stagingDesc.MiscFlags = 0;
+            stagingDesc.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
+            if (FAILED(device->CreateTexture2D(&stagingDesc, nullptr, &staging))) {
                 SafeRelease(desktopTexture);
                 duplication->ReleaseFrame();
                 fail(L"Could not create the CPU-readable capture surface.");
@@ -302,6 +311,10 @@ void CaptureSession::Run(HWND targetWindow) {
                     latestFrame_ = std::move(frame);
                 }
             }
+        } else {
+            std::lock_guard lock(frameMutex_);
+            SafeRelease(latestGpuFrame_);
+            latestGpuSequence_ = 0;
         }
 
         SafeRelease(desktopTexture);
