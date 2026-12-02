@@ -1,12 +1,12 @@
 # FrameForge DXGI Present + RIFE insertion prototype
 
-**Experimental / offline single-player only / D3D11 legacy swapchains only.**
+**Experimental / offline single-player only / D3D11 DISCARD and flip-model swapchains.**
 
 This branch adds an in-process DXGI hook DLL and a bounded RIFE frame-insertion path. It is intentionally separate from the main preview application and the CUDA-fix branch.
 
 ## Current implementation
 
-- Hooks the classic DXGI 1.0 `IDXGISwapChain::Present` vtable slot.
+- Hooks the classic DXGI `IDXGISwapChain::Present` vtable slot.
 - Filters to the explicitly selected top-level window.
 - Measures the game's own Present calls (not Windows Desktop Duplication updates).
 - Captures the D3D11 BGRA8 backbuffer through a staging texture and submits consecutive frames to the existing quarter-resolution-by-default RIFE 4.9 ONNX engine.
@@ -20,12 +20,13 @@ This branch adds an in-process DXGI hook DLL and a bounded RIFE frame-insertion 
 
 Frame insertion is enabled only when all of these are true:
 - The selected swapchain is D3D11 and windowed (not exclusive fullscreen).
-- `DXGI_SWAP_EFFECT_DISCARD` is used.
+- The swap effect is `DXGI_SWAP_EFFECT_DISCARD`, `DXGI_SWAP_EFFECT_FLIP_DISCARD`, or `DXGI_SWAP_EFFECT_FLIP_SEQUENTIAL`.
+- Flip-model swapchains must expose `IDXGISwapChain3`; FrameForge queries `GetCurrentBackBufferIndex()` for every capture and backbuffer write.
 - The backbuffer is `DXGI_FORMAT_B8G8R8A8_UNORM`, single-sampled.
 - Dimensions are no larger than 2560x1440.
 - The original Present uses sync interval 0 or 1 and has no special flags.
 
-Flip-model swapchains (`FLIP_DISCARD` / `FLIP_SEQUENTIAL`), D3D12, Vulkan, OpenGL, `Present1`, HDR formats, multisampling, and other paths remain telemetry-only / normal presentation. They are not modified by the RIFE insertion path.
+D3D12, Vulkan, OpenGL, `Present1`-only applications, HDR formats, multisampling, and other unsupported paths remain telemetry-only / normal presentation. Flip-model support is limited to applications that reach the hooked `IDXGISwapChain::Present` entry point; a game that exclusively calls `Present1` is not intercepted.
 
 ## Runtime detection
 
@@ -74,7 +75,7 @@ The DLL expects `models\\rife49.onnx` beside itself. Alternatively set `FRAMEFOR
 - This is a first experimental insertion path, not a production frame-generation implementation.
 - Backbuffer readback and upload currently use CPU memory and may be expensive. It can stall the game's render thread.
 - RIFE inference must finish within the bounded wait to be inserted. The current CPU packing / readback path may not meet 60-FPS frame budgets on every system. Quarter-resolution inference is now the default (`FRAMEFORGE_RIFE_SCALE=2` selects half-resolution detail), and the large CPU input tensor buffers are reused between inferences.
-- The legacy DISCARD path is the only insertion path enabled. The actual target application's swap effect must be checked in the log/debugger; many modern applications use flip-model swapchains and will not receive inserted frames.
+- The D3D11 insertion path supports legacy DISCARD and flip-model swapchains when IDXGISwapChain3 is available. The current backbuffer index is queried for every read/write. Applications that exclusively call Present1 remain unsupported.
 - Resize/device-loss handling now invalidates the asynchronous readback ring and queued frames when the D3D11 device, dimensions, or format changes. Present1, D3D12, Vulkan, HDR, and GPU-resident ONNX I/O binding are not implemented.
 - The Windows workflow now includes the ONNX-enabled hook target in its build and assembles a separate hook package. This is build/package automation only; it does not prove that the DLL attaches safely to every application or that a particular game's swapchain is compatible. Runtime validation on an offline D3D11 DISCARD test application is still required.
 - The `fix/cuda-cudnn-preload` branch remains unchanged.
