@@ -401,7 +401,8 @@ BOOL WINAPI FrameForgeInstallPresentHook(HWND targetWindow) {
 
     void** slot = nullptr;
     if (!FindPresentSlot(&slot) || !slot) {
-        if (g_rifeStarted) { g_rife.Stop(); g_rifeStarted = false; }
+        if (g_rife) { g_rife->Stop(); delete g_rife; g_rife = nullptr; }
+        g_rifeStarted = false;
         return FALSE;
     }
 
@@ -446,7 +447,8 @@ void WINAPI FrameForgeUninstallPresentHook() {
         }
     }
 
-    if (g_rifeStarted) { g_rife.Stop(); g_rifeStarted = false; }
+    if (g_rife) { g_rife->Stop(); delete g_rife; g_rife = nullptr; }
+    g_rifeStarted = false;
     g_haveRifePair = false;
     g_lastFrameWidth = g_lastFrameHeight = 0;
     if (g_staging) { g_staging->Release(); g_staging = nullptr; }
