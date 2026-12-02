@@ -222,18 +222,35 @@ int wmain(int argc, wchar_t** argv) {
         // Resolve LoadLibraryW relative to the target process's own kernel32
         // mapping. Passing the local process's absolute function address is not
         // guaranteed to be valid in another process under ASLR.
-        const std::uintptr_t remoteKernel32 = FindRemoteModule(pid, L"kernel32.dll");
         HMODULE localKernel32 = GetModuleHandleW(L"kernel32.dll");
         FARPROC localLoadLibrary = localKernel32 ? GetProcAddress(localKernel32, "LoadLibraryW") : nullptr;
-        if (!remoteKernel32 || !localKernel32 || !localLoadLibrary) {
-            std::wcerr << L"Could not resolve the target process's kernel32!LoadLibraryW address.\n";
+        HMODULE ownerModule = nullptr;
+        if (!localLoadLibrary || !GetModuleHandleExW(
+            GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+            reinterpret_cast<LPCWSTR>(localLoadLibrary), &ownerModule)) {
+            std::wcerr << L"Could not resolve the module that owns LoadLibraryW.\n";
+            VirtualFreeEx(process, remotePath, 0, MEM_RELEASE);
+            CloseHandle(process);
+            return 1;
+        }
+        wchar_t ownerPath[MAX_PATH]{};
+        if (!GetModuleFileNameW(ownerModule, ownerPath, ARRAYSIZE(ownerPath))) {
+            std::wcerr << L"Could not read the local loader module name.\n";
+            VirtualFreeEx(process, remotePath, 0, MEM_RELEASE);
+            CloseHandle(process);
+            return 1;
+        }
+        const wchar_t* ownerName = wcsrchr(ownerPath, L'\\');
+        const std::uintptr_t remoteOwner = FindRemoteModule(pid, ownerName ? ownerName + 1 : ownerPath);
+        if (!remoteOwner) {
+            std::wcerr << L"Could not find the matching loader module in the target process.\n";
             VirtualFreeEx(process, remotePath, 0, MEM_RELEASE);
             CloseHandle(process);
             return 1;
         }
         const auto loadLibraryOffset = reinterpret_cast<std::uintptr_t>(localLoadLibrary) -
-            reinterpret_cast<std::uintptr_t>(localKernel32);
-        auto remoteLoadLibrary = reinterpret_cast<LPTHREAD_START_ROUTINE>(remoteKernel32 + loadLibraryOffset);
+            reinterpret_cast<std::uintptr_t>(ownerModule);
+        auto remoteLoadLibrary = reinterpret_cast<LPTHREAD_START_ROUTINE>(remoteOwner + loadLibraryOffset);
         HANDLE loadThread = CreateRemoteThread(process, nullptr, 0,
             remoteLoadLibrary, remotePath, 0, nullptr);
         if (!loadThread) {
