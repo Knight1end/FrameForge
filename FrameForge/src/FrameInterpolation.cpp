@@ -316,7 +316,7 @@ void FrameInterpolationEngine::Worker() {
                 generated.captureTimestampNs=current.captureTimestampNs;
                 latestOutput_=std::move(generated);
                 latestInferenceMs_=ms;
-                status_=L"RIFE interpolation active (CUDA, half resolution).";
+                status_=L"RIFE interpolation active (CUDA, performance resolution).";
                 cv_.notify_all();
             } else if(!error.empty()) {
                 std::lock_guard lock(mutex_); status_=error;
@@ -333,9 +333,8 @@ bool FrameInterpolationEngine::RunRife(const CaptureFrame& a,const CaptureFrame&
     using clock=std::chrono::steady_clock;
     const auto started=clock::now();
     try {
-        // Experimental performance mode: run RIFE at half linear resolution.
-        // For a 1920x1080 emulator capture this reduces the model workload to
-        // 960x540 (one quarter of the pixels), then reconstructs a 1080p output.
+        // Performance mode runs at quarter linear resolution by default, then
+        // reconstructs the midpoint at the captured output dimensions.
         const int width=a.width,height=a.height;
         if (width<=0 || height<=0 ||
             a.bgra.size()<static_cast<size_t>(width)*height*4 ||
