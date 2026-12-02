@@ -1,8 +1,8 @@
-# FrameForge 0.4.0 — Experimental RIFE interpolation preview
+# FrameForge 1.0.0-rc.1 — Reliability release candidate
 
 FrameForge is a C++20 Windows application being developed toward real-time game frame interpolation.
 
-## Implemented in this version
+## Implemented in this release candidate
 - Native Windows desktop application.
 - Enumerates visible, sizeable top-level windows and shows their process names.
 - Refreshes and selects a game window.
@@ -39,7 +39,7 @@ This is an experimental inference-preview milestone, not a finished in-game fram
 - The UI preview still uses a CPU readback, but the staging surface is now cropped on the GPU to the selected client area before mapping; it no longer reads back the full monitor. A separate AddRef'd GPU-resident BGRA8 client-area crop is exposed by `CaptureSession::GetLatestGpuTexture()`. This is not GPU-only capture: the GPU crop is currently allocated per frame and the CPU preview path remains active.
 - **RIFE inference code is now connected as an experimental preview path.** When the ONNX Runtime CUDA package and `models/rife49.onnx` are installed, the app validates the RIFE model schema, sends consecutive captured frames to a worker thread, and generates the midpoint (`t=0.5`) with RIFE v4.9. Only completed inference outputs contribute to Generated FPS. The generated frame is shown in FrameForge's preview window.
 - This is not yet a game-FPS multiplier: generated frames are **not inserted into the game's swapchain or displayed by the game**. The app still has no supported game presentation path.
-- If built without ONNX Runtime or if the CUDA provider/model is unavailable, the app remains capture-only and reports why. It does not silently count duplicate frames or claim generated FPS.
+- If CUDA/cuDNN initialization fails, the app retries RIFE with ONNX Runtime's CPU provider. The status identifies CPU fallback and warns that it will be slower. If both providers fail, capture remains available and the full failure is reported.
 
 ## Inference dependency decision: no TensorRT requirement
 
@@ -64,7 +64,7 @@ Official references:
 
 ## Ready-to-run Windows package
 
-The Windows CI workflow builds a separate x64 AI package containing `FrameForge.exe`, the RIFE 4.9 ONNX model, ONNX Runtime DLLs, and licence notices. Download the `FrameForge-0.4.0-Windows-x64-AI` artifact from the latest successful [Actions run](https://github.com/Knight1end/FrameForge/actions). Extract the complete artifact folder and run `Launch-FrameForge.bat`. CUDA Toolkit 13.x and cuDNN 9.x remain separate NVIDIA prerequisites; the launcher checks for their runtime DLLs and explains missing dependencies.
+The Windows CI workflow builds a separate x64 AI package containing `FrameForge.exe`, the RIFE 4.9 ONNX model, ONNX Runtime DLLs, and licence notices. Download the single `FrameForge-Complete-Windows-x64` ZIP artifact from the latest successful [Actions run](https://github.com/Knight1end/FrameForge/actions). Extract it and open `START-HERE.txt`. CUDA Toolkit 13.x and cuDNN 9.x are required for CUDA acceleration; if unavailable, the app attempts CPU inference and reports that fallback.
 
 ## Enable the experimental RIFE CUDA inference path
 
