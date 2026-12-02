@@ -9,7 +9,7 @@ This branch adds an in-process DXGI hook DLL and a bounded RIFE frame-insertion 
 - Hooks the classic DXGI 1.0 `IDXGISwapChain::Present` vtable slot.
 - Filters to the explicitly selected top-level window.
 - Measures the game's own Present calls (not Windows Desktop Duplication updates).
-- Captures the D3D11 BGRA8 backbuffer through a staging texture and submits consecutive frames to the existing half-resolution RIFE 4.9 ONNX engine.
+- Captures the D3D11 BGRA8 backbuffer through a staging texture and submits consecutive frames to the existing quarter-resolution-by-default RIFE 4.9 ONNX engine.
 - Waits a bounded time for the midpoint belonging to the current second source frame.
 - When that exact midpoint is ready, temporarily writes it to the backbuffer and calls the original Present, restores the game's current frame, then calls the original Present again. This preserves display order: previous source frame, RIFE midpoint, current source frame.
 - Late midpoints are discarded instead of being shown out of order.
@@ -59,7 +59,7 @@ The once-per-second log is written to:
 
 ## Tuning
 
-The render thread waits up to 40 ms by default for the matching RIFE midpoint. Set `FRAMEFORGE_RIFE_WAIT_MS` in the target process environment to a value from 0 to 250 to change that limit. A longer wait can make insertion more likely but can also reduce game responsiveness and frame rate. Results that arrive after the matching source frame are dropped.
+The render thread waits up to 6 ms by default for the matching RIFE midpoint. Set `FRAMEFORGE_RIFE_WAIT_MS` in the target process environment to a value from 0 to 12 to change that limit. Larger values are clamped to 12 ms. Results that arrive after the matching source frame are dropped.
 
 The DLL expects `models\\rife49.onnx` beside itself. Alternatively set `FRAMEFORGE_RIFE_MODEL` to the full model path. CUDA 13.x and cuDNN 9.x must be available to the target process.
 
@@ -67,7 +67,7 @@ The DLL expects `models\\rife49.onnx` beside itself. Alternatively set `FRAMEFOR
 
 - This is a first experimental insertion path, not a production frame-generation implementation.
 - Backbuffer readback and upload currently use CPU memory and may be expensive. It can stall the game's render thread.
-- RIFE inference must finish within the bounded wait to be inserted. The current CPU packing / readback path may not meet 60-FPS frame budgets on every system.
+- RIFE inference must finish within the bounded wait to be inserted. The current CPU packing / readback path may not meet 60-FPS frame budgets on every system. Quarter-resolution inference is now the default (`FRAMEFORGE_RIFE_SCALE=2` selects half-resolution detail), and the large CPU input tensor buffers are reused between inferences.
 - The legacy DISCARD path is the only insertion path enabled. The actual target application's swap effect must be checked in the log/debugger; many modern applications use flip-model swapchains and will not receive inserted frames.
 - Resize/device-loss handling, Present1, D3D12, Vulkan, HDR, and GPU-resident ONNX I/O binding are not implemented.
 - The Windows workflow now includes the ONNX-enabled hook target in its build and assembles a separate hook package. This is build/package automation only; it does not prove that the DLL attaches safely to every application or that a particular game's swapchain is compatible. Runtime validation on an offline D3D11 DISCARD test application is still required.
@@ -83,4 +83,4 @@ The once-per-second log reports these as separate values:
 - `wait`: time spent waiting for the matching RIFE result on the Present thread.
 - `inference`: ONNX Runtime RIFE duration for the most recently inserted result.
 
-These timings help identify bottlenecks but do not measure scan-out, input latency, or end-to-end display latency. The current CPU readback and upload architecture remains a known bottleneck; GPU-resident preprocessing/inference interop and a properly buffered presentation scheduler are still required before describing this as a low-latency frame-generation system.
+These timings help identify bottlenecks but do not measure scan-out, input latency, or end-to-end display latency. The current CPU readback and upload architecture remains a known bottleneck; GPU-resident preprocessing/inference interop and a properly buffered presentation scheduler are still required before describing this as a low-latency frame-generation system. RIFE now defaults to quarter linear resolution (set `FRAMEFORGE_RIFE_SCALE=2` for half-resolution detail) and reuses its large input tensor buffers between inferences.
