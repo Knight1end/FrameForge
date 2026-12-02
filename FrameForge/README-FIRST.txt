@@ -25,4 +25,12 @@ After extracting the package and installing the NVIDIA CUDA/cuDNN prerequisites,
   FrameForgeInferenceSmokeTest.exe models\\rife49.onnx --cuda
 This runs a synthetic 1920x1080 RIFE test using the CUDA provider and reports preprocessing, ONNX Run, reconstruction, and total time. It is a GPU/model benchmark, not a game compatibility or end-to-end latency test.
 
-This build generates RIFE midpoint frames in the FrameForge preview. The experimental DXGI hook is in the separate DXGI-Hook-Experimental folder; its game presentation path is not yet validated for general use.
+IN-GAME INSERTION (EXPERIMENTAL)
+The separate DXGI-Hook-Experimental folder contains the in-process D3D11 RIFE insertion hook.
+1. Read DXGI-Hook-Experimental\README-HOOK.txt first.
+2. Use only a compatible windowed D3D11 DISCARD/BGRA8 game or test application, offline single-player, with no anti-cheat.
+3. Start the game, find its PID in Task Manager, then run Install-FrameForge-Hook.bat in that folder.
+4. To remove the hook, run Remove-FrameForge-Hook.bat.
+5. Check %TEMP%\FrameForge-Present-<PID>.log. "RIFE generated" counts only midpoint frames that were actually presented.
+
+Many modern games and emulators use unsupported flip-model, D3D12, Vulkan, or OpenGL presentation. They will pass through without insertion. This is experimental and has not been validated against your specific games.
