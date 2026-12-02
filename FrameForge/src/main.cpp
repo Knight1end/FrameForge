@@ -18,9 +18,10 @@ constexpr int ID_START = 1003;
 constexpr int ID_STOP = 1004;
 constexpr int ID_STATUS = 1005;
 constexpr int ID_OVERLAY_HOTKEY = 1006;
+constexpr int ID_QUALITY = 1007;
 constexpr UINT_PTR TIMER_CAPTURE = 1;
 
-HWND g_list{}, g_status{}, g_start{}, g_stop{}, g_main{};
+HWND g_list{}, g_status{}, g_start{}, g_stop{}, g_main{}, g_quality{};
 std::vector<GameWindow> g_windows;
 CaptureSession g_capture;
 FrameInterpolationEngine g_interpolator;
@@ -40,6 +41,16 @@ float g_captureAgeMs = 0.0f;
 float g_generatedFps = 0.0f;
 float g_inferenceMs = 0.0f;
 bool g_aiReady = false;
+
+int SelectedRifeScale() {
+    const LRESULT selection = g_quality ? SendMessageW(g_quality, CB_GETCURSEL, 0, 0) : 0;
+    return selection == 2 ? 2 : (selection == 1 ? 3 : 4);
+}
+
+void ApplyRifeScaleSetting() {
+    const std::wstring value = std::to_wstring(SelectedRifeScale());
+    SetEnvironmentVariableW(L"FRAMEFORGE_RIFE_SCALE", value.c_str());
+}
 
 void DrawPanel(HDC dc, RECT rect, COLORREF fill, COLORREF border) {
     HBRUSH brush = CreateSolidBrush(fill);
@@ -132,6 +143,7 @@ void StartCapture() {
     const auto slash = modelPath.find_last_of(L"\\/");
     modelPath = (slash == std::wstring::npos ? L"" : modelPath.substr(0, slash + 1)) +
         L"models\\rife49.onnx";
+    ApplyRifeScaleSetting();
     std::wstring aiError;
     g_aiReady = g_interpolator.Start(modelPath, true, aiError);
 
@@ -271,7 +283,16 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT message, WPARAM wParam, LPARAM lPara
              24, 52, 420, 22, 0);
         make(L"STATIC", L"GAME SOURCE  /  DETECTED WINDOWS", SS_LEFT, 24, 92, 420, 22, 0);
         g_list = make(L"LISTBOX", L"", LBS_NOTIFY | WS_VSCROLL | WS_BORDER,
-                      24, 118, 432, 472, ID_WINDOWS);
+                      24, 118, 432, 316, ID_WINDOWS);
+        make(L"STATIC", L"RIFE QUALITY / PERFORMANCE", SS_LEFT, 24, 452, 420, 20, 0);
+        g_quality = make(L"COMBOBOX", L"", CBS_DROPDOWNLIST | WS_VSCROLL,
+                         24, 478, 432, 120, ID_QUALITY);
+        SendMessageW(g_quality, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(L"Ultra Performance  |  1/4 linear resolution"));
+        SendMessageW(g_quality, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(L"Balanced  |  1/3 linear resolution"));
+        SendMessageW(g_quality, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(L"Quality  |  1/2 linear resolution"));
+        SendMessageW(g_quality, CB_SETCURSEL, 0, 0);
+        make(L"STATIC", L"Lower resolution is faster; higher resolution preserves more detail.", SS_LEFT,
+             24, 516, 432, 34, 0);
         make(L"BUTTON", L"Refresh", BS_PUSHBUTTON, 24, 610, 112, 34, ID_REFRESH);
         g_start = make(L"BUTTON", L"Start capture", BS_PUSHBUTTON, 148, 610, 132, 34, ID_START);
         g_stop = make(L"BUTTON", L"Stop", BS_PUSHBUTTON, 292, 610, 112, 34, ID_STOP);
@@ -295,6 +316,14 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT message, WPARAM wParam, LPARAM lPara
         case ID_STOP:
             StopCapture();
             SetStatus(L"Capture stopped.");
+            return 0;
+        case ID_QUALITY:
+            if (HIWORD(wParam) == CBN_SELCHANGE) {
+                ApplyRifeScaleSetting();
+                if (g_running)
+                    SetStatus(L"RIFE scale updated. The next inference uses the new resolution.");
+                InvalidateRect(hwnd, nullptr, FALSE);
+            }
             return 0;
         }
         break;
@@ -414,7 +443,8 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT message, WPARAM wParam, LPARAM lPara
         RECT previewPanel{ 480, 84, 1076, 608 };
         DrawPanel(backBuffer, sourcePanel, RGB(23, 27, 35), RGB(43, 51, 64));
         DrawPanel(backBuffer, previewPanel, RGB(23, 27, 35), RGB(43, 51, 64));
-        DrawUiText(backBuffer, L"SELECT A GAME WINDOW", 28, 91, 20, RGB(174, 188, 208), FW_SEMIBOLD, 9);
+        DrawUiText(backBuffer, L"GAME SOURCE", 28, 91, 20, RGB(174, 188, 208), FW_SEMIBOLD, 9);
+        DrawUiText(backBuffer, L"PROCESSING PROFILE", 28, 450, 20, RGB(174, 188, 208), FW_SEMIBOLD, 9);
         DrawUiText(backBuffer, L"LIVE PREVIEW", 500, 91, 20, RGB(174, 188, 208), FW_SEMIBOLD, 9);
         PaintPreview(backBuffer);
         const std::wstring captureValue = g_running ? std::to_wstring(static_cast<int>(g_captureFps + 0.5f)) : L"--";
@@ -447,8 +477,46 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT message, WPARAM wParam, LPARAM lPara
     }
     return DefWindowProcW(hwnd, message, wParam, lParam);
 }
+HICON CreateFrameForgeIcon() {
+    constexpr int size = 64;
+    HDC screen = GetDC(nullptr);
+    HDC memory = CreateCompatibleDC(screen);
+    HBITMAP color = CreateCompatibleBitmap(screen, size, size);
+    HBITMAP mask = CreateBitmap(size, size, 1, 1, nullptr);
+    HGDIOBJ old = SelectObject(memory, color);
+    RECT bounds{0, 0, size, size};
+    HBRUSH bg = CreateSolidBrush(RGB(15, 22, 35));
+    FillRect(memory, &bounds, bg);
+    DeleteObject(bg);
+    HPEN border = CreatePen(PS_SOLID, 2, RGB(58, 191, 255));
+    HGDIOBJ oldPen = SelectObject(memory, border);
+    HBRUSH dark = CreateSolidBrush(RGB(20, 38, 57));
+    HGDIOBJ oldBrush = SelectObject(memory, dark);
+    RoundRect(memory, 5, 5, 59, 59, 13, 13);
+    SelectObject(memory, oldBrush); DeleteObject(dark);
+    HPEN pulse = CreatePen(PS_SOLID, 5, RGB(70, 220, 190));
+    SelectObject(memory, pulse);
+    MoveToEx(memory, 13, 36, nullptr);
+    LineTo(memory, 23, 36); LineTo(memory, 30, 20);
+    LineTo(memory, 39, 45); LineTo(memory, 46, 29);
+    LineTo(memory, 53, 29);
+    SelectObject(memory, oldPen); DeleteObject(border); DeleteObject(pulse);
+    SelectObject(memory, old);
+    HDC maskDc = CreateCompatibleDC(screen);
+    HGDIOBJ oldMask = SelectObject(maskDc, mask);
+    PatBlt(maskDc, 0, 0, size, size, WHITENESS);
+    SelectObject(maskDc, oldMask);
+    DeleteDC(maskDc);
+    ICONINFO info{};
+    info.fIcon = TRUE; info.hbmColor = color; info.hbmMask = mask;
+    HICON icon = CreateIconIndirect(&info);
+    DeleteObject(color); DeleteObject(mask);
+    DeleteDC(memory); ReleaseDC(nullptr, screen);
+    return icon;
 }
 
+}
+ 
 int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int showCommand) {
     // Keep window/client coordinates and DXGI desktop coordinates in the same
     // physical-pixel space on mixed-DPI multi-monitor desktops.
@@ -460,6 +528,8 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int showCommand) {
     wc.lpfnWndProc = WindowProc;
     wc.hInstance = instance;
     wc.hCursor = LoadCursorW(nullptr, IDC_ARROW);
+    wc.hIcon = CreateFrameForgeIcon();
+    wc.hIconSm = wc.hIcon;
     wc.hbrBackground = CreateSolidBrush(RGB(17, 20, 27));
     wc.lpszClassName = CLASS_NAME;
 
@@ -479,5 +549,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int showCommand) {
         DispatchMessageW(&message);
     }
     WriteLog("FrameForge exited normally.");
+    if (wc.hIcon) DestroyIcon(wc.hIcon);
+    if (wc.hbrBackground) DeleteObject(wc.hbrBackground);
     return static_cast<int>(message.wParam);
 }
