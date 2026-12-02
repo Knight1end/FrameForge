@@ -81,6 +81,8 @@ jobs:
           Copy-Item .\FrameForge\models\rife49.onnx (Join-Path $package "models\rife49.onnx")
           Copy-Item .\FrameForge\models\RIFE-LICENSE.txt (Join-Path $package "models\RIFE-LICENSE.txt")
           Copy-Item .\FrameForge\README-HOOK.txt $package
+          Copy-Item .\FrameForge\Install-FrameForge-Hook.bat $package
+          Copy-Item .\FrameForge\Remove-FrameForge-Hook.bat $package
           foreach ($notice in @("LICENSE", "ThirdPartyNotices.txt")) {
             $source = Join-Path .\FrameForge\onnxruntime-gpu $notice
             if (Test-Path $source) { Copy-Item $source $package }
