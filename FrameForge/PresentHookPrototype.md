@@ -1,43 +1,74 @@
-# FrameForge DXGI Present hook prototype
+# FrameForge DXGI Present + RIFE insertion prototype
 
-**Experimental / telemetry-only / offline single-player testing.**
+**Experimental / offline single-player only / D3D11 legacy swapchains only.**
 
-This branch adds a separate in-process DXGI hook DLL. Its first milestone is to measure the selected application's actual `IDXGISwapChain::Present` calls, rather than Windows Desktop Duplication updates.
+This branch adds an in-process DXGI hook DLL and a bounded RIFE frame-insertion path. It is intentionally separate from the main preview application and the CUDA-fix branch.
 
-## Current scope
+## Current implementation
 
-- Hooks the DXGI 1.0 `IDXGISwapChain::Present` vtable slot in the process that loads the DLL.
-- Counts Present calls for one explicitly selected top-level window.
-- Writes a once-per-second rate to `%TEMP%\FrameForge-Present-<PID>.log`.
-- Leaves the original Present call, sync interval, and flags unchanged.
-- Does not hook protected processes, bypass anti-cheat, or hide its presence.
-- Does **not** insert RIFE frames yet. This telemetry milestone is needed to validate the hook and establish the real present cadence before attempting frame pacing.
+- Hooks the classic DXGI 1.0 `IDXGISwapChain::Present` vtable slot.
+- Filters to the explicitly selected top-level window.
+- Measures the game's own Present calls (not Windows Desktop Duplication updates).
+- Captures the D3D11 BGRA8 backbuffer through a staging texture and submits consecutive frames to the existing half-resolution RIFE 4.9 ONNX engine.
+- Waits a bounded time for the midpoint belonging to the current second source frame.
+- When that exact midpoint is ready, temporarily writes it to the backbuffer and calls the original Present, restores the game's current frame, then calls the original Present again. This preserves display order: previous source frame, RIFE midpoint, current source frame.
+- Late midpoints are discarded instead of being shown out of order.
+- Logs game Present rate, number of inserted RIFE frames, and last inference duration to `%TEMP%\\FrameForge-Present-<PID>.log`.
+- Leaves the game's simulation and input logic untouched. It does add an extra presentation call when a midpoint is ready.
+
+## Compatibility gate
+
+Frame insertion is enabled only when all of these are true:
+- The selected swapchain is D3D11.
+- `DXGI_SWAP_EFFECT_DISCARD` is used.
+- The backbuffer is `DXGI_FORMAT_B8G8R8A8_UNORM`, single-sampled.
+- Dimensions are no larger than 2560x1440.
+- The original Present uses sync interval 0 or 1 and has no special flags.
+
+Flip-model swapchains (`FLIP_DISCARD` / `FLIP_SEQUENTIAL`), D3D12, Vulkan, OpenGL, `Present1`, HDR formats, multisampling, and other paths remain telemetry-only / normal presentation. They are not modified by the RIFE insertion path.
 
 ## Build
 
-Configure and build the normal FrameForge project. When the prototype target is enabled, CMake also produces `FrameForgePresentHook.dll`.
+Configure and build the normal FrameForge project. With the ONNX Runtime GPU SDK and RIFE model installed, CMake also produces:
+- `FrameForgePresentHook.dll`
+- `FrameForgeHookLoader.exe`
 
-The DLL exports:
-- `FrameForgeInstallPresentHook(HWND targetWindow)`
-- `FrameForgeUninstallPresentHook()`
+The hook target links the same `FrameInterpolation.cpp` engine and copies ONNX Runtime DLLs plus `models\\rife49.onnx` beside the DLL.
 
-The companion `FrameForgeHookLoader.exe` performs an explicit remote `LoadLibrary` into the selected process, then calls the exported install function. It lists visible windows for the PID and requires the operator to type `OFFLINE` before installing. It also refuses several common anti-cheat process-name patterns. This is deliberately visible and non-stealthy; do not use it with anti-cheat-protected or multiplayer games.
+## Install / remove
 
-Example from the build output directory (replace PID and paths):
+From the build output directory, replace PID and DLL path:
+
 ```cmd
 FrameForgeHookLoader.exe install 1234 "C:\\full\\path\\FrameForgePresentHook.dll"
 ```
 
-The once-per-second log appears at `%TEMP%\\FrameForge-Present-1234.log`. To remove the hook while the target is still running:
+The loader lists visible windows for that process and requires typing `OFFLINE`. It refuses several common anti-cheat process-name patterns. Do not use it with anti-cheat-protected or multiplayer games.
+
+To remove the hook while the target is still running:
+
 ```cmd
 FrameForgeHookLoader.exe uninstall 1234 "C:\\full\\path\\FrameForgePresentHook.dll"
 ```
 
-The existing `fix/cuda-cudnn-preload` branch is not changed.
+The once-per-second log is written to:
 
-## Known limitations
+```text
+%TEMP%\\FrameForge-Present-1234.log
+```
 
-- The hook currently targets the classic `IDXGISwapChain::Present` entry point. It does not yet instrument `Present1` or D3D12 command queues.
-- It measures calls, not successful displayed frames; `DXGI_PRESENT_TEST` calls are excluded.
-- This is a first-pass prototype and has not been built or validated on the user's Windows machine.
-- Actual generated-frame insertion is a separate milestone. It needs a tested backbuffer-preservation path, swap-effect-aware buffer indexing, resize/device-loss handling, and bounded frame pacing. It must not be enabled until those are verified.
+## Tuning
+
+The render thread waits up to 40 ms by default for the matching RIFE midpoint. Set `FRAMEFORGE_RIFE_WAIT_MS` in the target process environment to a value from 0 to 250 to change that limit. A longer wait can make insertion more likely but can also reduce game responsiveness and frame rate. Results that arrive after the matching source frame are dropped.
+
+The DLL expects `models\\rife49.onnx` beside itself. Alternatively set `FRAMEFORGE_RIFE_MODEL` to the full model path. CUDA 13.x and cuDNN 9.x must be available to the target process.
+
+## Known limitations and test status
+
+- This is a first experimental insertion path, not a production frame-generation implementation.
+- Backbuffer readback and upload currently use CPU memory and may be expensive. It can stall the game's render thread.
+- RIFE inference must finish within the bounded wait to be inserted. The current CPU packing / readback path may not meet 60-FPS frame budgets on every system.
+- The legacy DISCARD path is the only insertion path enabled. The actual target application's swap effect must be checked in the log/debugger; many modern applications use flip-model swapchains and will not receive inserted frames.
+- Resize/device-loss handling, Present1, D3D12, Vulkan, HDR, and GPU-resident ONNX I/O binding are not implemented.
+- No Windows build or runtime test has been performed yet. Do not assume it compiles or works until built and tested locally.
+- The `fix/cuda-cudnn-preload` branch remains unchanged.
