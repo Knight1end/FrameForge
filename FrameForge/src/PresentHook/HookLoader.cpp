@@ -187,7 +187,7 @@ int wmain(int argc, wchar_t** argv) {
             CloseHandle(process);
             return 1;
         }
-        std::wcout << L"Present telemetry hook installed. Log: %TEMP%\\FrameForge-Present-"
+        std::wcout << L"Present hook installed. RIFE initialization and actual inserted-frame counts are in: %TEMP%\\FrameForge-Present-"
             << pid << L".log\n";
     } else {
         const std::uintptr_t remoteBase = FindRemoteModule(pid, dllName);
