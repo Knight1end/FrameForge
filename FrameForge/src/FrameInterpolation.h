@@ -45,6 +45,7 @@ private:
                  FrameInterpolationMetrics& metrics, std::wstring& error);
     std::unique_ptr<Ort::Session> session_;
     std::unique_ptr<Ort::Env> env_;
+    bool useCuda_ = false;
     // Reused by the single inference worker to avoid allocating large NCHW tensors every frame.
     std::vector<float> input0Scratch_;
     std::vector<float> input1Scratch_;
