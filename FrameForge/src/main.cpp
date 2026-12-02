@@ -392,9 +392,12 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT message, WPARAM wParam, LPARAM lPara
             CaptureFrame generated;
             float inferenceMs = 0.0f;
             if (g_aiReady && g_interpolator.GetLatestFrame(generated, inferenceMs)) {
-                if (generated.sequence > g_lastGeneratedSequence)
-                    g_generatedFramesInWindow += generated.sequence - g_lastGeneratedSequence;
-                g_lastGeneratedSequence = generated.sequence;
+                if (generated.sequence > g_lastGeneratedSequence) {
+                    // Count completed interpolation outputs, not source-sequence gaps.
+                    // Sequence gaps represent dropped inputs, not extra generated frames.
+                    ++g_generatedFramesInWindow;
+                    g_lastGeneratedSequence = generated.sequence;
+                }
                 g_generatedFrame = std::move(generated);
                 g_inferenceMs = inferenceMs;
                 InvalidateRect(hwnd, nullptr, FALSE);
