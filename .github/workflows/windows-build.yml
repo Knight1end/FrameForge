@@ -9,12 +9,14 @@ on:
       - ai/**
       - experimental/dxgi-present-prototype
       - experimental/rife-in-game-performance
+      - feature/auto-detect-vulkan-foundation
   pull_request:
     branches:
       - main
       - development/**
       - experimental/oot-rife-half-resolution
       - experimental/rife-in-game-performance
+      - feature/auto-detect-vulkan-foundation
 
 jobs:
   build:
