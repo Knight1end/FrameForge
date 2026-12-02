@@ -24,5 +24,5 @@ if not exist "%~dp0FrameForgePresentHook.dll" (
 )
 "%~dp0FrameForgeHookLoader.exe" install "%TARGET_PID%" "%~dp0FrameForgePresentHook.dll"
 echo.
-echo Check %%TEMP%%\FrameForge-Present-%TARGET_PID%.log for RIFE startup and inserted-frame counts.
+echo Check %TEMP%\FrameForge-Present-%TARGET_PID%.log for RIFE startup and inserted-frame counts.
 pause
