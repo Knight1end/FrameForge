@@ -280,7 +280,10 @@ bool EnqueueAsyncReadback(IDXGISwapChain* swapChain, ID3D11Device* device,
 bool AsyncCaptureEnabled() {
     wchar_t value[8]{};
     const DWORD n = GetEnvironmentVariableW(L"FRAMEFORGE_ASYNC_CAPTURE", value, ARRAYSIZE(value));
-    return n == 1 && value[0] == L'1';
+    // Ordered asynchronous insertion is the default. Set the variable to 0
+    // before starting the game to opt into the older bounded-wait path.
+    if (n == 0) return true;
+    return !(n == 1 && value[0] == L'0');
 }
 
 bool ReadBackBuffer(IDXGISwapChain* swapChain, ID3D11Device* device,
@@ -779,7 +782,7 @@ BOOL WINAPI FrameForgeInstallPresentHook(HWND targetWindow) {
     g_presentCount.store(0);
     g_windowStart = std::chrono::steady_clock::now();
     g_installed.store(true);
-    WriteLog(L"DXGI Present hook installed. RIFE insertion is experimental and D3D11 DISCARD-only.");
+    WriteLog(L"DXGI Present hook installed. Ordered async RIFE midpoint insertion is enabled by default for compatible D3D11 DISCARD swapchains.");
     return TRUE;
 }
 
