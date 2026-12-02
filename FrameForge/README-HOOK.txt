@@ -23,13 +23,11 @@ Flip-model swapchains, D3D12, Vulkan, OpenGL, HDR, exclusive fullscreen, and Pre
 1. Start an offline single-player test application.
 2. Find its PID in Task Manager.
 3. Open an elevated or non-elevated Command Prompt at this extracted package folder, matching the target application's privilege level.
-4. Run:
+4. Run `Install-FrameForge-Hook.bat`, enter the PID, select the target window if prompted, and type `OFFLINE` to confirm. Alternatively, run the loader command below:
 
 ```cmd
 FrameForgeHookLoader.exe install <PID> "%CD%\FrameForgePresentHook.dll"
 ```
-
-5. Confirm the selected window and type `OFFLINE`.
 
 The loader reports whether the hook installation succeeded. RIFE initialization errors and frame-generation counters are written to:
 
@@ -53,7 +51,7 @@ The synchronous path waits up to the configured render-thread budget and may sta
 
 ## Remove
 
-While the target process is still running:
+While the target process is still running, run `Remove-FrameForge-Hook.bat` and enter the PID, or use:
 
 ```cmd
 FrameForgeHookLoader.exe uninstall <PID> "%CD%\FrameForgePresentHook.dll"
