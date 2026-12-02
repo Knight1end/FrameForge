@@ -127,15 +127,15 @@ void PerformanceOverlay::Paint(HDC dc) {
 
     SetTextColor(dc, GENERATED);
     std::wstring generated = aiReady_
-        ? L"RIFE OUTPUTS  " + std::to_wstring(static_cast<int>(generatedFps_ + 0.5f)) + L" FPS"
-        : L"RIFE OUTPUTS  --  AI ENGINE UNAVAILABLE";
+        ? L"PREVIEW RIFE  " + std::to_wstring(static_cast<int>(generatedFps_ + 0.5f)) + L" FPS"
+        : L"PREVIEW RIFE  --  AI ENGINE UNAVAILABLE";
     TextOutW(dc, 12, 52, generated.c_str(), static_cast<int>(generated.size()));
 
     SetTextColor(dc, MUTED);
     SetTextColor(dc, MUTED);
     std::wstring age = L"CAPTURE AGE  " + std::to_wstring(captureAgeMs_) + L" ms";
     TextOutW(dc, 12, 72, age.c_str(), static_cast<int>(age.size()));
-    const wchar_t* note = L"Preview outputs != in-game inserted frames";
+    const wchar_t* note = L"Preview outputs are not in-game inserted FPS";
     TextOutW(dc, 12, 91, note, lstrlenW(note));
     const wchar_t* hotkey = L"Controller: hold LB+RB+View+Menu";
     TextOutW(dc, 12, 101, hotkey, lstrlenW(hotkey));
