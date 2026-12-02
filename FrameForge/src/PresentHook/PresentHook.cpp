@@ -42,12 +42,26 @@ DXGI_FORMAT g_stagingFormat = DXGI_FORMAT_UNKNOWN;
 FrameInterpolationEngine* g_rife = nullptr;
 bool g_rifeStarted = false;
 bool g_haveRifePair = false;
+bool g_loggedUnsupported = false;
 int g_lastFrameWidth = 0;
 int g_lastFrameHeight = 0;
 std::uint64_t g_captureSequence = 0;
 
 void WriteLog(const std::wstring& message) {
-    OutputDebugStringW((L"FrameForge: " + message + L"\n").c_str());
+    const std::wstring line = L"FrameForge: " + message + L"\r\n";
+    OutputDebugStringW(line.c_str());
+
+    wchar_t tempPath[MAX_PATH]{};
+    const DWORD length = GetTempPathW(MAX_PATH, tempPath);
+    if (!length || length >= MAX_PATH) return;
+    wchar_t filePath[MAX_PATH]{};
+    swprintf_s(filePath, L"%sFrameForge-Present-%lu.log", tempPath, GetCurrentProcessId());
+    HANDLE file = CreateFileW(filePath, FILE_APPEND_DATA, FILE_SHARE_READ | FILE_SHARE_WRITE,
+        nullptr, OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (file == INVALID_HANDLE_VALUE) return;
+    DWORD written = 0;
+    WriteFile(file, line.data(), static_cast<DWORD>(line.size() * sizeof(wchar_t)), &written, nullptr);
+    CloseHandle(file);
 }
 
 void WritePresentRate(std::uint64_t count, double seconds) {
@@ -278,6 +292,10 @@ HRESULT STDMETHODCALLTYPE HookPresent(IDXGISwapChain* swapChain, UINT syncInterv
             swapDesc.BufferDesc.Format != DXGI_FORMAT_B8G8R8A8_UNORM ||
             swapDesc.SampleDesc.Count != 1) {
             g_haveRifePair = false;
+            if (!g_loggedUnsupported) {
+                WriteLog(L"RIFE insertion skipped: target swapchain is not a supported windowed D3D11 DISCARD/BGRA8/single-sample swapchain.");
+                g_loggedUnsupported = true;
+            }
             return g_originalPresent(swapChain, syncInterval, flags);
         }
 
@@ -456,6 +474,7 @@ void WINAPI FrameForgeUninstallPresentHook() {
     if (g_rife) { g_rife->Stop(); delete g_rife; g_rife = nullptr; }
     g_rifeStarted = false;
     g_haveRifePair = false;
+    g_loggedUnsupported = false;
     g_lastFrameWidth = g_lastFrameHeight = 0;
     if (g_staging) { g_staging->Release(); g_staging = nullptr; }
     g_presentSlot = nullptr;
