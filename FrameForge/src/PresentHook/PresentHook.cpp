@@ -222,12 +222,17 @@ bool TryInsertRifeFrame(IDXGISwapChain* swapChain, const DXGI_SWAP_CHAIN_DESC& s
     // Wait only a bounded time on the render thread. A midpoint is inserted
     // before the exact second source frame it belongs to; stale midpoints are
     // discarded rather than displayed out of order on a later game frame.
-    DWORD waitMs = 40;
+    // Keep render-thread blocking tightly bounded. Quarter-resolution RIFE is
+    // the default performance mode; a user override may raise this to 12 ms,
+    // but larger waits are intentionally rejected to avoid multi-frame stalls.
+    DWORD waitMs = 6;
     wchar_t waitValue[32]{};
     const DWORD waitLength = GetEnvironmentVariableW(L"FRAMEFORGE_RIFE_WAIT_MS", waitValue, ARRAYSIZE(waitValue));
     if (waitLength && waitLength < ARRAYSIZE(waitValue)) {
-        const unsigned long configured = wcstoul(waitValue, nullptr, 10);
-        waitMs = static_cast<DWORD>((std::min)(configured, 250UL));
+        wchar_t* end = nullptr;
+        const unsigned long configured = wcstoul(waitValue, &end, 10);
+        if (end != waitValue && *end == L'\\0')
+            waitMs = static_cast<DWORD>((std::min)(configured, 12UL));
     }
     const auto waitStarted = std::chrono::steady_clock::now();
     const auto deadline = waitStarted + std::chrono::milliseconds(waitMs);
