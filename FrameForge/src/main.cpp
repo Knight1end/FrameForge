@@ -20,9 +20,10 @@ constexpr int ID_STATUS = 1005;
 constexpr int ID_OVERLAY_HOTKEY = 1006;
 constexpr int ID_QUALITY = 1007;
 constexpr int ID_CAPTURE_RATE = 1008;
+constexpr int ID_ATTACH_HOOK = 1009;
 constexpr UINT_PTR TIMER_CAPTURE = 1;
 
-HWND g_list{}, g_status{}, g_start{}, g_stop{}, g_main{}, g_quality{}, g_captureRate{};
+HWND g_list{}, g_status{}, g_start{}, g_stop{}, g_main{}, g_quality{}, g_captureRate{}, g_attachHook{};
 std::vector<GameWindow> g_windows;
 CaptureSession g_capture;
 FrameInterpolationEngine g_interpolator;
@@ -297,6 +298,60 @@ void PaintPreview(HDC dc) {
     }
 }
 
+void AttachSelectedGame() {
+    const LRESULT selected = SendMessageW(g_list, LB_GETCURSEL, 0, 0);
+    if (selected == LB_ERR || static_cast<size_t>(selected) >= g_windows.size()) {
+        SetStatus(L"Select a detected game window first.");
+        return;
+    }
+
+    const HWND target = g_windows[static_cast<size_t>(selected)].handle;
+    if (!IsWindow(target)) {
+        SetStatus(L"Selected window is no longer valid. Press Refresh and select it again.");
+        return;
+    }
+
+    wchar_t exePath[MAX_PATH]{};
+    if (!GetModuleFileNameW(nullptr, exePath, ARRAYSIZE(exePath))) {
+        SetStatus(L"Could not locate FrameForge.exe.");
+        return;
+    }
+    std::wstring appDir(exePath);
+    const auto slash = appDir.find_last_of(L"\\/");
+    if (slash == std::wstring::npos) {
+        SetStatus(L"Could not resolve the FrameForge application folder.");
+        return;
+    }
+    appDir.resize(slash);
+    const auto parentSlash = appDir.find_last_of(L"\\/");
+    if (parentSlash == std::wstring::npos) {
+        SetStatus(L"Could not resolve the complete package folder.");
+        return;
+    }
+    const std::wstring hookDir = appDir.substr(0, parentSlash) + L"\\DXGI-Hook-Experimental";
+    const std::wstring loader = hookDir + L"\\FrameForgeHookLoader.exe";
+    const std::wstring dll = hookDir + L"\\FrameForgePresentHook.dll";
+    if (GetFileAttributesW(loader.c_str()) == INVALID_FILE_ATTRIBUTES ||
+        GetFileAttributesW(dll.c_str()) == INVALID_FILE_ATTRIBUTES) {
+        SetStatus(L"Experimental hook package not found beside the FrameForge folder.");
+        return;
+    }
+
+    std::wstring command = L"\"" + loader + L"\" install --window " +
+        std::to_wstring(reinterpret_cast<std::uintptr_t>(target)) + L" \"" + dll + L"\"";
+    STARTUPINFOW startup{};
+    startup.cb = sizeof(startup);
+    PROCESS_INFORMATION process{};
+    if (!CreateProcessW(loader.c_str(), command.data(), nullptr, nullptr, FALSE,
+        CREATE_NEW_CONSOLE, nullptr, hookDir.c_str(), &startup, &process)) {
+        SetStatus(L"Could not start the in-game hook loader. Check Windows permissions.");
+        return;
+    }
+    CloseHandle(process.hThread);
+    CloseHandle(process.hProcess);
+    SetStatus(L"Hook loader opened for the selected window. Confirm OFFLINE in its console.");
+}
+
 LRESULT CALLBACK WindowProc(HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam) {
     switch (message) {
     case WM_CREATE: {
@@ -337,6 +392,7 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT message, WPARAM wParam, LPARAM lPara
         make(L"BUTTON", L"Refresh", BS_PUSHBUTTON, 24, 610, 112, 34, ID_REFRESH);
         g_start = make(L"BUTTON", L"Start capture", BS_PUSHBUTTON, 148, 610, 132, 34, ID_START);
         g_stop = make(L"BUTTON", L"Stop", BS_PUSHBUTTON, 292, 610, 112, 34, ID_STOP);
+        g_attachHook = make(L"BUTTON", L"Attach in-game RIFE", BS_PUSHBUTTON, 416, 610, 164, 34, ID_ATTACH_HOOK);
         g_status = make(L"STATIC", L"Starting...", SS_LEFT, 24, 690, 1036, 24, ID_STATUS);
         EnableWindow(g_stop, FALSE);
         RefreshWindows();
@@ -357,6 +413,9 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT message, WPARAM wParam, LPARAM lPara
         case ID_STOP:
             StopCapture();
             SetStatus(L"Capture stopped.");
+            return 0;
+        case ID_ATTACH_HOOK:
+            AttachSelectedGame();
             return 0;
         case ID_QUALITY:
             if (HIWORD(wParam) == CBN_SELCHANGE) {
