@@ -594,13 +594,13 @@ HRESULT STDMETHODCALLTYPE HookPresent(IDXGISwapChain* swapChain, UINT syncInterv
                         g_asyncSourceFrames.push_back(currentFrame);
                         g_rife->Submit(currentFrame);
                     }
-                    context->Release();
-                    device->Release();
                     if (!enqueued) {
                         // Do not run the delayed scheduler here: it rewrites
                         // the backbuffer and would overwrite this uncaptured
                         // current game frame. Present it untouched, then flush
                         // older delayed work so nothing can appear out of order.
+                        context->Release();
+                        device->Release();
                         g_asyncSourceFrames.clear();
                         g_asyncGeneratedFrames.clear();
                         g_asyncLastDisplayedSource = frameSequence;
@@ -609,6 +609,8 @@ HRESULT STDMETHODCALLTYPE HookPresent(IDXGISwapChain* swapChain, UINT syncInterv
                     }
                     HRESULT scheduledResult = S_OK;
                     RunAsyncPresentationScheduler(swapChain, context, scheduledResult);
+                    context->Release();
+                    device->Release();
                     // Successfully queued source frames are held until their
                     // exact RIFE midpoint is ready. This deliberately trades
                     // presentation latency for ordered frame insertion.
