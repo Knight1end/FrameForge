@@ -43,6 +43,7 @@ float g_generatedFps = 0.0f;
 float g_inferenceMs = 0.0f;
 FrameInterpolationMetrics g_rifeMetrics{};
 bool g_aiReady = false;
+bool g_cpuFallback = false;
 
 UINT SelectedCaptureInterval() {
     const LRESULT selection = g_captureRate ? SendMessageW(g_captureRate, CB_GETCURSEL, 0, 0) : 1;
@@ -113,6 +114,7 @@ void StopCapture() {
     g_capture.Stop();
     g_interpolator.Stop();
     g_aiReady = false;
+    g_cpuFallback = false;
     g_running = false;
     g_frame = {};
     g_generatedFrame = {};
@@ -152,7 +154,21 @@ void StartCapture() {
         L"models\\rife49.onnx";
     ApplyRifeScaleSetting();
     std::wstring aiError;
+    g_cpuFallback = false;
     g_aiReady = g_interpolator.Start(modelPath, true, aiError);
+    if (!g_aiReady) {
+        // Keep RIFE usable when CUDA/cuDNN is missing or incompatible. Clearly
+        // report the fallback because CPU inference may be substantially slower.
+        const std::wstring cudaError = aiError;
+        std::wstring cpuError;
+        g_aiReady = g_interpolator.Start(modelPath, false, cpuError);
+        if (g_aiReady) {
+            g_cpuFallback = true;
+            aiError = L"CUDA unavailable (" + cudaError + L"). Running RIFE on CPU; fix CUDA 13 + cuDNN 9 for GPU inference.";
+        } else {
+            aiError = L"CUDA unavailable: " + cudaError + L" | CPU fallback unavailable: " + cpuError;
+        }
+    }
 
     g_running = true;
     g_overlay.SetTarget(target);
@@ -168,7 +184,9 @@ void StartCapture() {
     EnableWindow(g_start, FALSE);
     EnableWindow(g_stop, TRUE);
     if (g_aiReady) {
-        SetStatus(L"Capture + RIFE CUDA interpolation active. Generated frames appear in the preview; game presentation is not implemented.");
+        SetStatus(g_cpuFallback
+            ? L"RIFE CPU fallback active. Preview only; slower than CUDA. " + aiError
+            : L"RIFE CUDA interpolation active. Preview only; game presentation is not implemented.");
     } else {
         SetStatus(L"Capture active; AI interpolation unavailable: " + aiError);
     }
