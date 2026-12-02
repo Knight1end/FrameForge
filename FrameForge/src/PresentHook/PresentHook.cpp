@@ -14,6 +14,7 @@
 #include <cstring>
 #include <filesystem>
 #include <mutex>
+#include <new>
 #include <string>
 #include <vector>
 #include <windows.h>
@@ -38,7 +39,7 @@ ID3D11Texture2D* g_staging = nullptr;
 UINT g_stagingWidth = 0;
 UINT g_stagingHeight = 0;
 DXGI_FORMAT g_stagingFormat = DXGI_FORMAT_UNKNOWN;
-FrameInterpolationEngine g_rife;
+FrameInterpolationEngine* g_rife = nullptr;
 bool g_rifeStarted = false;
 bool g_haveRifePair = false;
 int g_lastFrameWidth = 0;
@@ -190,7 +191,7 @@ bool TryInsertRifeFrame(IDXGISwapChain* swapChain, const DXGI_SWAP_CHAIN_DESC& s
     (void)currentFrame; (void)syncInterval; (void)flags;
     return false;
 #else
-    if (!g_rifeStarted || !g_rife.IsReady()) return false;
+    if (!g_rifeStarted || !g_rife->IsReady()) return false;
     // First insertion milestone is deliberately limited to classic D3D11 DISCARD
     // swapchains. Flip-model buffer rotation needs a separate tested path.
     if (swapDesc.SwapEffect != DXGI_SWAP_EFFECT_DISCARD ||
@@ -215,7 +216,7 @@ bool TryInsertRifeFrame(IDXGISwapChain* swapChain, const DXGI_SWAP_CHAIN_DESC& s
     while (std::chrono::steady_clock::now() < deadline) {
         const auto remaining = std::chrono::duration_cast<std::chrono::milliseconds>(
             deadline - std::chrono::steady_clock::now());
-        if (!g_rife.WaitForLatestFrame(generated, inferenceMs, remaining)) break;
+        if (!g_rife->WaitForLatestFrame(generated, inferenceMs, remaining)) break;
         if (generated.captureTimestampNs == currentFrame.captureTimestampNs) {
             matchingOutput = true;
             break;
@@ -240,7 +241,7 @@ bool TryInsertRifeFrame(IDXGISwapChain* swapChain, const DXGI_SWAP_CHAIN_DESC& s
 
     if (!WriteFrameToBackBuffer(swapChain, context, currentFrame)) {
         WriteLog(L"RIFE midpoint was presented, but restoring the original frame failed; disabling insertion.");
-        g_rife.Stop();
+        g_rife->Stop();
         g_rifeStarted = false;
         return true;
     }
@@ -297,7 +298,7 @@ HRESULT STDMETHODCALLTYPE HookPresent(IDXGISwapChain* swapChain, UINT syncInterv
                             g_lastFrameWidth = currentFrame.width;
                             g_lastFrameHeight = currentFrame.height;
                         }
-                        g_rife.Submit(currentFrame);
+                        g_rife->Submit(currentFrame);
                         if (g_haveRifePair) {
                             inserted = TryInsertRifeFrame(swapChain, swapDesc,
                                 context, currentFrame, syncInterval, flags);
@@ -381,10 +382,15 @@ BOOL WINAPI FrameForgeInstallPresentHook(HWND targetWindow) {
         const auto model = ResolveModelPath();
         if (!model.empty()) {
 #ifdef FRAMEFORGE_WITH_ONNXRUNTIME
+            g_rife = new (std::nothrow) FrameInterpolationEngine();
             std::wstring error;
-            g_rifeStarted = g_rife.Start(model, true, error);
+            g_rifeStarted = g_rife && g_rife->Start(model, true, error);
             if (g_rifeStarted) WriteLog(L"RIFE engine started in target process; midpoint insertion is gated to D3D11 DISCARD swapchains.");
-            else WriteLog(L"RIFE unavailable: " + error);
+            else {
+                WriteLog(L"RIFE unavailable: " + error);
+                delete g_rife;
+                g_rife = nullptr;
+            }
 #else
             WriteLog(L"RIFE unavailable: hook DLL was built without ONNX Runtime.");
 #endif
