@@ -51,9 +51,14 @@ std::wstring DetectGraphicsRuntime(DWORD processId) {
     };
     // These are loaded runtime modules, not proof of which API owns the active
     // swapchain. Vulkan is reported first because some launchers also load DXGI.
-    if (has(L"vulkan-1.dll")) return L"Vulkan runtime loaded";
-    if (has(L"d3d12.dll")) return L"D3D12 runtime loaded";
-    if (has(L"d3d11.dll")) return L"D3D11 runtime loaded";
+    const bool vulkan = has(L"vulkan-1.dll");
+    const bool d3d12 = has(L"d3d12.dll");
+    const bool d3d11 = has(L"d3d11.dll");
+    if (vulkan && d3d12) return L"Vulkan + D3D12 modules loaded";
+    if (vulkan && d3d11) return L"Vulkan + D3D11 modules loaded";
+    if (vulkan) return L"Vulkan runtime loaded";
+    if (d3d12) return L"D3D12 runtime loaded";
+    if (d3d11) return L"D3D11 runtime loaded";
     if (has(L"opengl32.dll")) return L"OpenGL runtime loaded";
     return L"Graphics API unknown";
 }
