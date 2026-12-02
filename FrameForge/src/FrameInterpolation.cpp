@@ -282,6 +282,7 @@ bool FrameInterpolationEngine::Start(const std::wstring& modelPath, bool require
             api.ReleaseCUDAProviderOptions(cudaOptions);
         }
         session_ = std::make_unique<Ort::Session>(*env_, modelPath.c_str(), options);
+        useCuda_ = requireCuda;
 
         Ort::AllocatorWithDefaultOptions allocator;
         if (session_->GetInputCount() != 3 || session_->GetOutputCount() != 1)
@@ -332,6 +333,7 @@ bool FrameInterpolationEngine::Start(const std::wstring& modelPath, bool require
     }
     running_=false;
     session_.reset(); env_.reset();
+    useCuda_ = false;
     { std::lock_guard lock(mutex_); status_=error; }
     ready_=false;
     return false;
@@ -345,6 +347,7 @@ void FrameInterpolationEngine::Stop() {
     ready_=false;
 #ifdef FRAMEFORGE_WITH_ONNXRUNTIME
     session_.reset(); env_.reset();
+    useCuda_ = false;
 #endif
     std::lock_guard lock(mutex_);
     pending_={}; previous_={}; latestOutput_={}; nextOutputSequence_=0; lastReadSequence_=0;
@@ -521,7 +524,26 @@ bool FrameInterpolationEngine::RunRife(const CaptureFrame& a,const CaptureFrame&
         auto outName=session_->GetOutputNameAllocated(0,allocator);
         const char* outputs[]={outName.get()};
         const auto ortStarted = clock::now();
-        auto result=session_->Run(Ort::RunOptions{nullptr},names,inputs.data(),inputs.size(),outputs,1);
+        std::vector<Ort::Value> result;
+        if (useCuda_) {
+            // Bind the model output to CUDA memory explicitly. Input tensors are
+            // still CPU-backed in this stage; ONNX Runtime transfers them to the
+            // CUDA provider. CopyOutputsToCpu performs the explicit output copy
+            // needed by the current CPU BGRA reconstruction path.
+            Ort::IoBinding binding(*session_);
+            binding.BindInput(names[0], inputs[0]);
+            binding.BindInput(names[1], inputs[1]);
+            binding.BindInput(names[2], inputs[2]);
+            Ort::MemoryInfo cudaOutputMemory(
+                "Cuda", OrtAllocatorType::OrtDeviceAllocator, 0, OrtMemTypeDefault);
+            binding.BindOutput(outputs[0], cudaOutputMemory);
+            session_->Run(Ort::RunOptions{nullptr}, binding);
+            binding.SynchronizeOutputs();
+            result = binding.CopyOutputsToCpu();
+        } else {
+            result = session_->Run(Ort::RunOptions{nullptr}, names,
+                inputs.data(), inputs.size(), outputs, 1);
+        }
         const auto ortFinished = clock::now();
         metrics.ortRunMs = std::chrono::duration<float,std::milli>(
             ortFinished - ortStarted).count();
