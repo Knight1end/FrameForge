@@ -458,11 +458,16 @@ bool FrameInterpolationEngine::RunRife(const CaptureFrame& a,const CaptureFrame&
         // 4 = maximum performance (1/16 pixels), 3 = balanced (1/9 pixels),
         // 2 = quality (1/4 pixels). Values are clamped to supported profiles.
         int scale = 4;
+        bool autoScale = false;
         wchar_t scaleValue[16]{};
         const DWORD scaleLength = GetEnvironmentVariableW(
             L"FRAMEFORGE_RIFE_SCALE", scaleValue, ARRAYSIZE(scaleValue));
-        if (scaleLength == 1 && scaleValue[0] >= L'2' && scaleValue[0] <= L'4')
+        if (scaleLength == 1 && scaleValue[0] == L'0') {
+            autoScale = true;
+            scale = adaptiveScale_;
+        } else if (scaleLength == 1 && scaleValue[0] >= L'2' && scaleValue[0] <= L'4') {
             scale = scaleValue[0] - L'0';
+        }
         const int inferenceW=(width+scale-1)/scale;
         const int inferenceH=(height+scale-1)/scale;
         const int paddedW=(inferenceW+63)&~63;
@@ -569,6 +574,15 @@ bool FrameInterpolationEngine::RunRife(const CaptureFrame& a,const CaptureFrame&
             finished - reconstructStarted).count();
         elapsedMs=std::chrono::duration<float,std::milli>(finished-started).count();
         metrics.totalMs = elapsedMs;
+        if (autoScale) {
+            // Hysteresis avoids profile oscillation. Move toward more detail
+            // only with clear headroom; move toward performance as soon as the
+            // complete CPU + ONNX + reconstruction path exceeds the 60 FPS budget.
+            if (elapsedMs > 18.0f && adaptiveScale_ < 4)
+                ++adaptiveScale_;
+            else if (elapsedMs < 11.0f && adaptiveScale_ > 2)
+                --adaptiveScale_;
+        }
         return true;
     } catch(const Ort::Exception& e) {
         const std::string m=e.what(); error=L"Inference failed: "+std::wstring(m.begin(),m.end());
