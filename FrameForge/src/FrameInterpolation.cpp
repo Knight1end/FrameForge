@@ -12,6 +12,31 @@
 #include <windows.h>
 
 namespace {
+template <typename Function>
+void ParallelRows(int rowCount, Function&& function) {
+    if (rowCount <= 0) return;
+    const unsigned int reported = std::thread::hardware_concurrency();
+    const int workers = (std::min)(rowCount, static_cast<int>(
+        reported == 0 ? 4u : (std::min)(reported, 8u)));
+    if (workers <= 1) {
+        for (int row = 0; row < rowCount; ++row) function(row);
+        return;
+    }
+    std::vector<std::thread> threads;
+    threads.reserve(static_cast<size_t>(workers - 1));
+    for (int worker = 1; worker < workers; ++worker) {
+        const int first = rowCount * worker / workers;
+        const int last = rowCount * (worker + 1) / workers;
+        threads.emplace_back([first, last, &function] {
+            for (int row = first; row < last; ++row) function(row);
+        });
+    }
+    const int first = 0;
+    const int last = rowCount / workers;
+    for (int row = first; row < last; ++row) function(row);
+    for (auto& thread : threads) thread.join();
+}
+
 // ONNX Runtime loads CUDA/cuDNN DLLs lazily when the first convolution runs.
 // Register their actual install directories before creating the CUDA session.
 void AddRuntimeDllDirectory(const std::wstring& directory) {
@@ -365,7 +390,10 @@ bool FrameInterpolationEngine::RunRife(const CaptureFrame& a,const CaptureFrame&
         // keeping the larger downsample modes inexpensive and deterministic.
         const float sampleWeight=1.0f/static_cast<float>(scale*scale);
         auto packScaled=[&](const CaptureFrame& src,std::vector<float>& dst) {
-            for(int y=0;y<paddedH;++y) {
+            // Rows are independent: spread CPU-side BGRA -> planar NCHW
+            // conversion across the available cores instead of serializing it
+            // on the inference worker. Cap at 8 to avoid oversubscribing CPUs.
+            ParallelRows(paddedH, [&](int y) {
                 const int iy=(std::min)(y,inferenceH-1);
                 for(int x=0;x<paddedW;++x) {
                     const int ix=(std::min)(x,inferenceW-1);
@@ -381,7 +409,7 @@ bool FrameInterpolationEngine::RunRife(const CaptureFrame& a,const CaptureFrame&
                     dst[plane+i]=(g*sampleWeight)/255.0f;
                     dst[plane*2+i]=(bl*sampleWeight)/255.0f;
                 }
-            }
+            });
         };
         packScaled(a,input0); packScaled(b,input1);
 
@@ -428,7 +456,9 @@ bool FrameInterpolationEngine::RunRife(const CaptureFrame& a,const CaptureFrame&
             return top+(bottom-top)*ty;
         };
 
-        for(int y=0;y<height;++y) {
+        // Upscaling is also embarrassingly parallel. Each worker writes
+        // distinct output rows, so no locks or synchronization are needed.
+        ParallelRows(height, [&](int y) {
             const float fy=((static_cast<float>(y)+0.5f)*inferenceH/height)-0.5f;
             for(int x=0;x<width;++x) {
                 const float fx=((static_cast<float>(x)+0.5f)*inferenceW/width)-0.5f;
@@ -438,7 +468,7 @@ bool FrameInterpolationEngine::RunRife(const CaptureFrame& a,const CaptureFrame&
                 px[2]=static_cast<uint8_t>(std::clamp(sample(0,fx,fy),0.0f,1.0f)*255.0f+0.5f);
                 px[3]=255;
             }
-        }
+        });
         elapsedMs=std::chrono::duration<float,std::milli>(clock::now()-started).count();
         return true;
     } catch(const Ort::Exception& e) {
