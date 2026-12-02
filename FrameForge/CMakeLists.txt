@@ -22,9 +22,9 @@ target_compile_features(FrameForge PRIVATE cxx_std_20)
 target_compile_definitions(FrameForge PRIVATE UNICODE _UNICODE WIN32_LEAN_AND_MEAN NOMINMAX WINVER=0x0A00 _WIN32_WINNT=0x0A00)
 target_link_libraries(FrameForge PRIVATE user32 gdi32 dwmapi d3d11 dxgi xinput9_1_0)
 
-# Separate opt-in in-process DXGI Present telemetry prototype. This DLL is not
+# Separate opt-in in-process DXGI Present/RIFE prototype. This DLL is not
 # linked into the main application and is inert until its exported install
-# function is explicitly called inside the target process.
+# function is explicitly called inside the selected target process.
 option(FRAMEFORGE_BUILD_PRESENT_HOOK "Build the experimental DXGI Present hook DLL" ON)
 if(FRAMEFORGE_BUILD_PRESENT_HOOK)
     add_library(FrameForgePresentHook SHARED
