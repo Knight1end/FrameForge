@@ -11,6 +11,7 @@
 #include <chrono>
 #include <cstdint>
 #include <cstring>
+#include <deque>
 #include <filesystem>
 #include <mutex>
 #include <new>
@@ -151,6 +152,9 @@ DXGI_FORMAT g_asyncFormat = DXGI_FORMAT_UNKNOWN;
 std::uint64_t g_asyncSequence = 0;
 std::uint64_t g_asyncDropped = 0;
 std::uint64_t g_asyncCompleted = 0;
+std::deque<CaptureFrame> g_asyncSourceFrames;
+std::deque<CaptureFrame> g_asyncGeneratedFrames;
+std::uint64_t g_asyncLastDisplayedSource = 0;
 
 void ResetAsyncReadbackRing() {
     for (auto& slot : g_asyncSlots) {
@@ -341,6 +345,93 @@ bool WriteFrameToBackBuffer(IDXGISwapChain* swapChain, ID3D11DeviceContext* cont
     return compatible;
 }
 
+// Delayed presentation scheduler for async mode. Source frames are held
+// until their exact midpoint is ready. It emits A, midpoint(A,B), B in order;
+// if inference falls too far behind, it releases old source frames without a
+// midpoint to keep latency bounded. It never waits for inference on Present.
+bool RunAsyncPresentationScheduler(IDXGISwapChain* swapChain,
+    ID3D11DeviceContext* context, HRESULT& handledResult) {
+    handledResult = S_OK;
+    if (!g_rifeStarted || !g_rife) return false;
+
+    CaptureFrame generated;
+    float inferenceMs = 0.0f;
+    while (g_rife->GetNextGeneratedFrame(generated, inferenceMs)) {
+        g_asyncGeneratedFrames.push_back(std::move(generated));
+        while (g_asyncGeneratedFrames.size() > 4)
+            g_asyncGeneratedFrames.pop_front();
+    }
+
+    bool presentedAny = false;
+    auto presentFrame = [&](const CaptureFrame& frame, bool isGenerated) -> bool {
+        if (!WriteFrameToBackBuffer(swapChain, context, frame)) return false;
+        const HRESULT hr = g_originalPresent(swapChain, 0, 0);
+        if (FAILED(hr)) return false;
+        if (isGenerated) {
+            g_insertedCount.fetch_add(1, std::memory_order_relaxed);
+            g_lastInferenceMs.store(inferenceMs, std::memory_order_relaxed);
+        }
+        handledResult = hr;
+        presentedAny = true;
+        return true;
+    };
+
+    while (!g_asyncGeneratedFrames.empty()) {
+        const CaptureFrame& midpoint = g_asyncGeneratedFrames.front();
+        const auto first = std::find_if(g_asyncSourceFrames.begin(), g_asyncSourceFrames.end(),
+            [&](const CaptureFrame& frame) { return frame.sequence == midpoint.sourceFirstSequence; });
+        const auto second = std::find_if(g_asyncSourceFrames.begin(), g_asyncSourceFrames.end(),
+            [&](const CaptureFrame& frame) { return frame.sequence == midpoint.sourceSecondSequence; });
+
+        if (midpoint.sourceSecondSequence <= g_asyncLastDisplayedSource) {
+            g_asyncGeneratedFrames.pop_front();
+            continue;
+        }
+        if (first == g_asyncSourceFrames.end() || second == g_asyncSourceFrames.end()) {
+            // If the source pair has already fallen out of the bounded queue,
+            // this result can no longer be inserted without reordering.
+            if (!g_asyncSourceFrames.empty() &&
+                midpoint.sourceSecondSequence < g_asyncSourceFrames.front().sequence) {
+                g_asyncGeneratedFrames.pop_front();
+                continue;
+            }
+            break;
+        }
+
+        if (midpoint.sourceFirstSequence > g_asyncLastDisplayedSource) {
+            if (!presentFrame(*first, false)) break;
+            g_asyncLastDisplayedSource = midpoint.sourceFirstSequence;
+        }
+        if (!presentFrame(midpoint, true)) break;
+        if (!presentFrame(*second, false)) break;
+        g_asyncLastDisplayedSource = midpoint.sourceSecondSequence;
+
+        // Keep the second source frame as the anchor for the next pair.
+        while (!g_asyncSourceFrames.empty() &&
+            g_asyncSourceFrames.front().sequence < g_asyncLastDisplayedSource)
+            g_asyncSourceFrames.pop_front();
+        g_asyncGeneratedFrames.pop_front();
+    }
+
+    // Bounded-latency fallback: if inference is behind by more than six source
+    // frames, display the oldest undisplayed original frame and discard stale
+    // midpoint results later. No old generated frame is ever shown after a
+    // newer source frame has already been presented.
+    while (g_asyncSourceFrames.size() > 6) {
+        const CaptureFrame& oldest = g_asyncSourceFrames.front();
+        if (oldest.sequence > g_asyncLastDisplayedSource) {
+            if (!presentFrame(oldest, false)) break;
+            g_asyncLastDisplayedSource = oldest.sequence;
+        }
+        g_asyncSourceFrames.pop_front();
+        while (!g_asyncGeneratedFrames.empty() &&
+            g_asyncGeneratedFrames.front().sourceSecondSequence <= g_asyncLastDisplayedSource)
+            g_asyncGeneratedFrames.pop_front();
+    }
+
+    return presentedAny;
+}
+
 bool TryInsertRifeFrame(IDXGISwapChain* swapChain, const DXGI_SWAP_CHAIN_DESC& swapDesc,
                         ID3D11DeviceContext* context,
                         const CaptureFrame& currentFrame, UINT syncInterval, UINT flags,
@@ -478,12 +569,19 @@ HRESULT STDMETHODCALLTYPE HookPresent(IDXGISwapChain* swapChain, UINT syncInterv
                     g_lastCaptureMs.store(std::chrono::duration<float, std::milli>(
                         std::chrono::steady_clock::now() - captureStarted).count(), std::memory_order_relaxed);
                     if (captured) {
+                        g_asyncSourceFrames.push_back(currentFrame);
                         g_rife->Submit(currentFrame);
                     }
+                    HRESULT scheduledResult = S_OK;
+                    const bool presentedScheduled = RunAsyncPresentationScheduler(
+                        swapChain, context, scheduledResult);
                     context->Release();
                     device->Release();
                     if (!enqueued && !captured) ++g_asyncDropped;
-                    return g_originalPresent(swapChain, syncInterval, flags);
+                    // In async mode the current source Present is deliberately
+                    // held. The scheduler emits older frames only when their
+                    // midpoint is ready, preserving source order.
+                    return presentedScheduled ? scheduledResult : S_OK;
                 }
                 const bool captured = ReadBackBuffer(swapChain, device, context, currentFrame);
                 g_lastCaptureMs.store(std::chrono::duration<float, std::milli>(
@@ -668,6 +766,12 @@ void WINAPI FrameForgeUninstallPresentHook() {
     g_lastFrameWidth = g_lastFrameHeight = 0;
     if (g_staging) { g_staging->Release(); g_staging = nullptr; }
     ResetAsyncReadbackRing();
+    g_asyncSourceFrames.clear();
+    g_asyncGeneratedFrames.clear();
+    g_asyncLastDisplayedSource = 0;
+    g_asyncSequence = 0;
+    g_asyncDropped = 0;
+    g_asyncCompleted = 0;
 
     if (!restored) {
         // Leave the original function pointer alive. The hook is now pass-through
