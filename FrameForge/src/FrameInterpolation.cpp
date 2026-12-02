@@ -223,7 +223,7 @@ bool FrameInterpolationEngine::Start(const std::wstring& modelPath, bool require
         {
             std::lock_guard lock(mutex_);
             pending_={}; previous_={}; latestOutput_={}; nextOutputSequence_=0; lastReadSequence_=0;
-            status_=L"RIFE 4.9 loaded. CUDA selected; half-resolution inference enabled.";
+            status_=L"RIFE 4.9 loaded. CUDA selected; live resolution profile enabled.";
         }
         worker_=std::thread(&FrameInterpolationEngine::Worker,this);
         return true;
