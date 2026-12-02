@@ -7,10 +7,12 @@ on:
       - main
       - development/**
       - ai/**
+      - experimental/**
   pull_request:
     branches:
       - main
       - development/**
+      - experimental/**
 
 jobs:
   build:
@@ -24,6 +26,8 @@ jobs:
         run: cmake -S FrameForge -B build -A x64
       - name: Build Release
         run: cmake --build build --config Release --parallel
+      - name: Run DXGI Present hook smoke test
+        run: ctest --test-dir build -C Release --output-on-failure -R FrameForgePresentHookSmokeTest
       - name: Upload Windows executable
         uses: actions/upload-artifact@v4
         with:
