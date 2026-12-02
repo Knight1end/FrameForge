@@ -198,8 +198,23 @@ int wmain(int argc, wchar_t** argv) {
             CloseHandle(process);
             return 1;
         }
+        // Resolve LoadLibraryW relative to the target process's own kernel32
+        // mapping. Passing the local process's absolute function address is not
+        // guaranteed to be valid in another process under ASLR.
+        const std::uintptr_t remoteKernel32 = FindRemoteModule(pid, L"kernel32.dll");
+        HMODULE localKernel32 = GetModuleHandleW(L"kernel32.dll");
+        FARPROC localLoadLibrary = localKernel32 ? GetProcAddress(localKernel32, "LoadLibraryW") : nullptr;
+        if (!remoteKernel32 || !localKernel32 || !localLoadLibrary) {
+            std::wcerr << L"Could not resolve the target process's kernel32!LoadLibraryW address.\n";
+            VirtualFreeEx(process, remotePath, 0, MEM_RELEASE);
+            CloseHandle(process);
+            return 1;
+        }
+        const auto loadLibraryOffset = reinterpret_cast<std::uintptr_t>(localLoadLibrary) -
+            reinterpret_cast<std::uintptr_t>(localKernel32);
+        auto remoteLoadLibrary = reinterpret_cast<LPTHREAD_START_ROUTINE>(remoteKernel32 + loadLibraryOffset);
         HANDLE loadThread = CreateRemoteThread(process, nullptr, 0,
-            reinterpret_cast<LPTHREAD_START_ROUTINE>(LoadLibraryW), remotePath, 0, nullptr);
+            remoteLoadLibrary, remotePath, 0, nullptr);
         if (!loadThread) {
             std::wcerr << L"Could not start DLL load in target process. Win32 error: " << GetLastError() << L"\n";
             VirtualFreeEx(process, remotePath, 0, MEM_RELEASE);
