@@ -19,9 +19,10 @@ constexpr int ID_STOP = 1004;
 constexpr int ID_STATUS = 1005;
 constexpr int ID_OVERLAY_HOTKEY = 1006;
 constexpr int ID_QUALITY = 1007;
+constexpr int ID_CAPTURE_RATE = 1008;
 constexpr UINT_PTR TIMER_CAPTURE = 1;
 
-HWND g_list{}, g_status{}, g_start{}, g_stop{}, g_main{}, g_quality{};
+HWND g_list{}, g_status{}, g_start{}, g_stop{}, g_main{}, g_quality{}, g_captureRate{};
 std::vector<GameWindow> g_windows;
 CaptureSession g_capture;
 FrameInterpolationEngine g_interpolator;
@@ -41,6 +42,11 @@ float g_captureAgeMs = 0.0f;
 float g_generatedFps = 0.0f;
 float g_inferenceMs = 0.0f;
 bool g_aiReady = false;
+
+UINT SelectedCaptureInterval() {
+    const LRESULT selection = g_captureRate ? SendMessageW(g_captureRate, CB_GETCURSEL, 0, 0) : 1;
+    return selection == 0 ? 8U : (selection == 2 ? 33U : 16U);
+}
 
 int SelectedRifeScale() {
     const LRESULT selection = g_quality ? SendMessageW(g_quality, CB_GETCURSEL, 0, 0) : 0;
@@ -166,7 +172,7 @@ void StartCapture() {
         SetStatus(L"Capture active; AI interpolation unavailable: " + aiError);
     }
     // Poll capture at approximately 60 Hz so the UI does not throttle RIFE input to 30 Hz.
-    SetTimer(g_main, TIMER_CAPTURE, 16, nullptr);
+    SetTimer(g_main, TIMER_CAPTURE, SelectedCaptureInterval(), nullptr);
 }
 
 // XInput shortcut: hold LB + RB + View/Back + Menu/Start for 650 ms.
@@ -292,7 +298,14 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT message, WPARAM wParam, LPARAM lPara
         SendMessageW(g_quality, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(L"Quality  |  1/2 linear resolution"));
         SendMessageW(g_quality, CB_SETCURSEL, 0, 0);
         make(L"STATIC", L"Lower resolution is faster; higher resolution preserves more detail.", SS_LEFT,
-             24, 516, 432, 34, 0);
+             24, 516, 432, 28, 0);
+        make(L"STATIC", L"CAPTURE POLLING", SS_LEFT, 24, 548, 420, 18, 0);
+        g_captureRate = make(L"COMBOBOX", L"", CBS_DROPDOWNLIST | WS_VSCROLL,
+                             24, 568, 432, 100, ID_CAPTURE_RATE);
+        SendMessageW(g_captureRate, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(L"Low latency  |  8 ms polling"));
+        SendMessageW(g_captureRate, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(L"Balanced  |  16 ms polling"));
+        SendMessageW(g_captureRate, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(L"Low overhead  |  33 ms polling"));
+        SendMessageW(g_captureRate, CB_SETCURSEL, 1, 0);
         make(L"BUTTON", L"Refresh", BS_PUSHBUTTON, 24, 610, 112, 34, ID_REFRESH);
         g_start = make(L"BUTTON", L"Start capture", BS_PUSHBUTTON, 148, 610, 132, 34, ID_START);
         g_stop = make(L"BUTTON", L"Stop", BS_PUSHBUTTON, 292, 610, 112, 34, ID_STOP);
@@ -323,6 +336,12 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT message, WPARAM wParam, LPARAM lPara
                 if (g_running)
                     SetStatus(L"RIFE scale updated. The next inference uses the new resolution.");
                 InvalidateRect(hwnd, nullptr, FALSE);
+            }
+            return 0;
+        case ID_CAPTURE_RATE:
+            if (HIWORD(wParam) == CBN_SELCHANGE && g_running) {
+                SetTimer(g_main, TIMER_CAPTURE, SelectedCaptureInterval(), nullptr);
+                SetStatus(L"Capture polling updated. This changes preview/AI submission cadence, not game FPS.");
             }
             return 0;
         }
