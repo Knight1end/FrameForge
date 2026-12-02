@@ -78,19 +78,36 @@ std::vector<WindowChoice> EnumerateVisibleWindows() {
 }
 
 int wmain(int argc, wchar_t** argv) {
-    if (argc != 4 || (_wcsicmp(argv[1], L"install") != 0 && _wcsicmp(argv[1], L"uninstall") != 0)) {
+    const bool install = argc >= 2 && _wcsicmp(argv[1], L"install") == 0;
+    const bool uninstall = argc >= 2 && _wcsicmp(argv[1], L"uninstall") == 0;
+    const bool autoSelect = install && argc == 4 && _wcsicmp(argv[2], L"--select") == 0;
+    const bool fromWindow = install && argc == 5 && _wcsicmp(argv[2], L"--window") == 0;
+    const bool legacyPid = (install || uninstall) && argc == 4 && !autoSelect;
+    if (!autoSelect && !fromWindow && !legacyPid) {
         std::wcerr << L"Usage:\n"
             << L"  FrameForgeHookLoader install --select <full-path-to-DLL>\n"
+            << L"  FrameForgeHookLoader install --window <HWND> <full-path-to-DLL>\n"
             << L"  FrameForgeHookLoader install <PID> <full-path-to-DLL>\n"
             << L"  FrameForgeHookLoader uninstall <PID> <full-path-to-DLL>\n";
         return 2;
     }
 
-    const bool install = _wcsicmp(argv[1], L"install") == 0;
-    const bool autoSelect = install && _wcsicmp(argv[2], L"--select") == 0;
     DWORD pid = 0;
     HWND preferredWindow = nullptr;
-    if (autoSelect) {
+    if (fromWindow) {
+        wchar_t* end = nullptr;
+        const auto raw = _wcstoui64(argv[3], &end, 0);
+        preferredWindow = reinterpret_cast<HWND>(static_cast<std::uintptr_t>(raw));
+        if (!raw || !end || *end != L'\\0' || !IsWindow(preferredWindow)) {
+            std::wcerr << L"Invalid or expired window handle. Refresh the game list and try again.\n";
+            return 2;
+        }
+        GetWindowThreadProcessId(preferredWindow, &pid);
+        if (!pid) {
+            std::wcerr << L"Could not resolve the selected window's process.\n";
+            return 1;
+        }
+    } else if (autoSelect) {
         auto choices = EnumerateVisibleWindows();
         if (choices.empty()) {
             std::wcerr << L"No visible application windows found. Start the offline test game first.\n";
@@ -119,7 +136,7 @@ int wmain(int argc, wchar_t** argv) {
         pid = static_cast<DWORD>(parsed);
     }
 
-    const std::wstring dllPath = argv[3];
+    const std::wstring dllPath = fromWindow ? argv[4] : argv[3];
     const auto slash = dllPath.find_last_of(L"\\/");
     const std::wstring dllName = slash == std::wstring::npos ? dllPath : dllPath.substr(slash + 1);
 
@@ -140,7 +157,7 @@ int wmain(int argc, wchar_t** argv) {
 
     std::vector<WindowChoice> windows;
     if (preferredWindow && IsWindow(preferredWindow)) {
-        windows.push_back({preferredWindow, pid, L"Selected application window", processName});
+        wchar_t title[512]{};\n        GetWindowTextW(preferredWindow, title, ARRAYSIZE(title));\n        windows.push_back({preferredWindow, pid, title[0] ? title : L"Selected application window", processName});
     } else {
         struct EnumContext { DWORD pid; std::vector<WindowChoice>* choices; } context{pid, &windows};
         EnumWindows([](HWND hwnd, LPARAM parameter) -> BOOL {
