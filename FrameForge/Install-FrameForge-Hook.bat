@@ -1,28 +1,25 @@
 @echo off
 setlocal
-title FrameForge - Install in-game RIFE
+title FrameForge - Automatic game detection
 echo.
-echo FRAMEFORGE IN-GAME RIFE INSTALLER
-echo Use only with offline single-player software.
-echo Do not use with multiplayer, protected, or anti-cheat-enabled games.
+echo FRAMEFORGE GAME DETECTION
+echo Select an offline single-player application from the detected window list.
+echo Multiplayer, protected, and anti-cheat-enabled games are not supported.
 echo.
-set /p TARGET_PID=Enter the game's process ID (PID): 
-if "%TARGET_PID%"=="" (
-  echo No PID entered.
-  pause
-  exit /b 2
-)
 if not exist "%~dp0FrameForgeHookLoader.exe" (
-  echo FrameForgeHookLoader.exe is missing.
+  echo ERROR: FrameForgeHookLoader.exe is missing.
   pause
   exit /b 1
 )
 if not exist "%~dp0FrameForgePresentHook.dll" (
-  echo FrameForgePresentHook.dll is missing.
+  echo ERROR: FrameForgePresentHook.dll is missing.
   pause
   exit /b 1
 )
-"%~dp0FrameForgeHookLoader.exe" install "%TARGET_PID%" "%~dp0FrameForgePresentHook.dll"
+"%~dp0FrameForgeHookLoader.exe" install --select "%~dp0FrameForgePresentHook.dll"
+set "RESULT=%ERRORLEVEL%"
 echo.
-echo Check %TEMP%\FrameForge-Present-%TARGET_PID%.log for RIFE startup and inserted-frame counts.
+if not "%RESULT%"=="0" echo FrameForge could not attach. Read the error above.
+if "%RESULT%"=="0" echo Loader completed. Verify hook and generated-frame counters in the PID-specific log.
 pause
+exit /b %RESULT%
