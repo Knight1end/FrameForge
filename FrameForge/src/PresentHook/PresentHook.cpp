@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <cwchar>
 #include <dxgi.h>
+#include <dxgi1_4.h>
 #include <atomic>
 #include <chrono>
 #include <cstdint>
@@ -119,6 +120,36 @@ std::wstring ResolveModelPath() {
     const auto candidate = GetModuleDirectory() / L"models" / L"rife49.onnx";
     if (std::filesystem::exists(candidate)) return candidate.wstring();
     return {};
+}
+
+bool GetCurrentBackBufferIndex(IDXGISwapChain* swapChain, UINT& index) {
+    DXGI_SWAP_CHAIN_DESC desc{};
+    if (FAILED(swapChain->GetDesc(&desc))) return false;
+    if (desc.SwapEffect == DXGI_SWAP_EFFECT_DISCARD) {
+        index = 0;
+        return true;
+    }
+    if (desc.SwapEffect != DXGI_SWAP_EFFECT_FLIP_DISCARD &&
+        desc.SwapEffect != DXGI_SWAP_EFFECT_FLIP_SEQUENTIAL)
+        return false;
+
+    IDXGISwapChain3* swapChain3 = nullptr;
+    if (FAILED(swapChain->QueryInterface(__uuidof(IDXGISwapChain3),
+        reinterpret_cast<void**>(&swapChain3))) || !swapChain3)
+        return false;
+    index = swapChain3->GetCurrentBackBufferIndex();
+    swapChain3->Release();
+    return true;
+}
+
+bool IsSupportedD3D11SwapChain(const DXGI_SWAP_CHAIN_DESC& desc) {
+    const bool legacyDiscard = desc.SwapEffect == DXGI_SWAP_EFFECT_DISCARD;
+    const bool flipModel = desc.SwapEffect == DXGI_SWAP_EFFECT_FLIP_DISCARD ||
+        desc.SwapEffect == DXGI_SWAP_EFFECT_FLIP_SEQUENTIAL;
+    return desc.Windowed && (legacyDiscard || (flipModel && desc.BufferCount >= 2)) &&
+        desc.BufferDesc.Format == DXGI_FORMAT_B8G8R8A8_UNORM &&
+        desc.SampleDesc.Count == 1 && desc.BufferDesc.Width <= 2560 &&
+        desc.BufferDesc.Height <= 1440;
 }
 
 bool EnsureStagingTexture(ID3D11Device* device, const D3D11_TEXTURE2D_DESC& sourceDesc) {
@@ -251,8 +282,10 @@ bool PollAsyncReadback(ID3D11DeviceContext* context, CaptureFrame& frame) {
 
 bool EnqueueAsyncReadback(IDXGISwapChain* swapChain, ID3D11Device* device,
     ID3D11DeviceContext* context, std::uint64_t frameSequence) {
+    UINT backBufferIndex = 0;
+    if (!GetCurrentBackBufferIndex(swapChain, backBufferIndex)) return false;
     ID3D11Texture2D* backBuffer = nullptr;
-    if (FAILED(swapChain->GetBuffer(0, __uuidof(ID3D11Texture2D),
+    if (FAILED(swapChain->GetBuffer(backBufferIndex, __uuidof(ID3D11Texture2D),
         reinterpret_cast<void**>(&backBuffer))) || !backBuffer)
         return false;
     D3D11_TEXTURE2D_DESC desc{};
@@ -297,8 +330,10 @@ bool AsyncCaptureEnabled() {
 bool ReadBackBuffer(IDXGISwapChain* swapChain, ID3D11Device* device,
                     ID3D11DeviceContext* context, CaptureFrame& frame,
                     std::uint64_t frameSequence) {
+    UINT backBufferIndex = 0;
+    if (!GetCurrentBackBufferIndex(swapChain, backBufferIndex)) return false;
     ID3D11Texture2D* backBuffer = nullptr;
-    if (FAILED(swapChain->GetBuffer(0, __uuidof(ID3D11Texture2D),
+    if (FAILED(swapChain->GetBuffer(backBufferIndex, __uuidof(ID3D11Texture2D),
         reinterpret_cast<void**>(&backBuffer))) || !backBuffer)
         return false;
 
@@ -342,8 +377,10 @@ bool ReadBackBuffer(IDXGISwapChain* swapChain, ID3D11Device* device,
 
 bool WriteFrameToBackBuffer(IDXGISwapChain* swapChain, ID3D11DeviceContext* context,
                             const CaptureFrame& frame) {
+    UINT backBufferIndex = 0;
+    if (!GetCurrentBackBufferIndex(swapChain, backBufferIndex)) return false;
     ID3D11Texture2D* backBuffer = nullptr;
-    if (FAILED(swapChain->GetBuffer(0, __uuidof(ID3D11Texture2D),
+    if (FAILED(swapChain->GetBuffer(backBufferIndex, __uuidof(ID3D11Texture2D),
         reinterpret_cast<void**>(&backBuffer))) || !backBuffer)
         return false;
 
@@ -479,11 +516,10 @@ bool TryInsertRifeFrame(IDXGISwapChain* swapChain, const DXGI_SWAP_CHAIN_DESC& s
     return false;
 #else
     if (!g_rifeStarted || !g_rife->IsReady()) return false;
-    // First insertion milestone is deliberately limited to classic D3D11 DISCARD
-    // swapchains. Flip-model buffer rotation needs a separate tested path.
-    if (!swapDesc.Windowed || swapDesc.SwapEffect != DXGI_SWAP_EFFECT_DISCARD ||
-        swapDesc.BufferDesc.Format != DXGI_FORMAT_B8G8R8A8_UNORM ||
-        swapDesc.SampleDesc.Count != 1 || syncInterval > 1 || flags != 0)
+    // D3D11 legacy DISCARD and DXGI 1.4 flip-model swapchains are supported.
+    // Flip-model backbuffer selection is resolved through IDXGISwapChain3 on
+    // every capture/write so each Present uses the current rotating buffer.
+    if (!IsSupportedD3D11SwapChain(swapDesc) || syncInterval > 1 || flags != 0)
         return false;
 
     // Wait only a bounded time on the render thread. A midpoint is inserted
@@ -572,20 +608,19 @@ HRESULT STDMETHODCALLTYPE HookPresent(IDXGISwapChain* swapChain, UINT syncInterv
             g_windowStart = now;
         }
 
-        // Only read back frames for the currently supported legacy D3D11 path.
-        // Flip-model swapchains remain telemetry-only until buffer rotation is validated.
-        if (!swapDesc.Windowed || swapDesc.SwapEffect != DXGI_SWAP_EFFECT_DISCARD ||
-            swapDesc.BufferDesc.Format != DXGI_FORMAT_B8G8R8A8_UNORM ||
-            swapDesc.SampleDesc.Count != 1) {
+        // Read back only swapchains for which the current backbuffer can be
+        // identified reliably. Flip-model requires IDXGISwapChain3.
+        if (!IsSupportedD3D11SwapChain(swapDesc)) {
             g_haveRifePair = false;
             if (!g_loggedUnsupported) {
                 wchar_t compatibility[512]{};
                 swprintf_s(compatibility,
-                    L"RIFE insertion skipped: unsupported D3D11 swapchain (windowed=%u, effect=%u, format=%u, samples=%u, size=%ux%u). Required: windowed DISCARD, BGRA8, single-sample, <=2560x1440.",
+                    L"RIFE insertion skipped: unsupported D3D11 swapchain (windowed=%u, effect=%u, format=%u, samples=%u, buffers=%u, size=%ux%u). Required: windowed DISCARD or flip-model, BGRA8, single-sample, <=2560x1440; flip-model also requires IDXGISwapChain3.",
                     swapDesc.Windowed ? 1u : 0u,
                     static_cast<unsigned>(swapDesc.SwapEffect),
                     static_cast<unsigned>(swapDesc.BufferDesc.Format),
                     swapDesc.SampleDesc.Count,
+                    swapDesc.BufferCount,
                     swapDesc.BufferDesc.Width,
                     swapDesc.BufferDesc.Height);
                 WriteLog(compatibility);
