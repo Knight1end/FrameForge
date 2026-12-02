@@ -40,8 +40,14 @@ static BOOL CALLBACK EnumWindowProc(HWND hwnd, LPARAM parameter) {
 
     DWORD processId = 0;
     GetWindowThreadProcessId(hwnd, &processId);
+    if (!processId || processId == GetCurrentProcessId())
+        return TRUE;
 
-    windows->push_back({ hwnd, title, GetProcessName(processId) });
+    const std::wstring processName = GetProcessName(processId);
+    if (processName == L"Unknown process")
+        return TRUE;
+
+    windows->push_back({ hwnd, title, processName });
     return TRUE;
 }
 
