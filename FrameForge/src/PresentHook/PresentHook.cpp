@@ -48,6 +48,8 @@ bool g_loggedUnsupported = false;
 int g_lastFrameWidth = 0;
 int g_lastFrameHeight = 0;
 std::uint64_t g_captureSequence = 0;
+std::uint64_t g_asyncDropped = 0;
+std::uint64_t g_asyncCompleted = 0;
 
 void WriteLog(const std::wstring& message) {
     const std::wstring line = L"FrameForge: " + message + L"\r\n";
@@ -150,8 +152,6 @@ ID3D11Device* g_asyncDevice = nullptr;
 UINT g_asyncWidth = 0, g_asyncHeight = 0;
 DXGI_FORMAT g_asyncFormat = DXGI_FORMAT_UNKNOWN;
 std::uint64_t g_asyncSequence = 0;
-std::uint64_t g_asyncDropped = 0;
-std::uint64_t g_asyncCompleted = 0;
 std::deque<CaptureFrame> g_asyncSourceFrames;
 std::deque<CaptureFrame> g_asyncGeneratedFrames;
 std::uint64_t g_asyncLastDisplayedSource = 0;
