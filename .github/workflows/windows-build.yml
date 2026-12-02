@@ -73,14 +73,6 @@ jobs:
           Copy-Item .\FrameForge\Launch-FrameForge.bat $package
           Copy-Item .\FrameForge\README-FIRST.txt $package
 
-      - name: Upload ready-to-run Windows package
-        uses: actions/upload-artifact@v4
-        with:
-          name: FrameForge-0.4.0-Windows-x64-AI
-          path: ${{ runner.temp }}\FrameForge-0.4.0-Windows-x64\*
-          if-no-files-found: error
-          retention-days: 30
-
       - name: Assemble offline DXGI/RIFE hook package
         shell: pwsh
         run: |
@@ -100,10 +92,36 @@ jobs:
             if (Test-Path $source) { Copy-Item $source $package }
           }
 
-      - name: Upload experimental DXGI/RIFE hook package
+      - name: Assemble one complete Windows download
+        shell: pwsh
+        run: |
+          $root = Join-Path $env:RUNNER_TEMP "FrameForge-Complete-Windows-x64"
+          $app = Join-Path $root "FrameForge"
+          $hook = Join-Path $root "DXGI-Hook-Experimental"
+          New-Item -ItemType Directory -Force -Path $app,$hook | Out-Null
+          Copy-Item (Join-Path $env:RUNNER_TEMP "FrameForge-0.4.0-Windows-x64\\*") $app -Recurse -Force
+          Copy-Item (Join-Path $env:RUNNER_TEMP "FrameForge-DXGI-RIFE-hook\\*") $hook -Recurse -Force
+          @"
+          FRAMEFORGE COMPLETE WINDOWS PACKAGE
+
+          Start the main application:
+            1. Open the FrameForge folder.
+            2. Run Launch-FrameForge.bat (or FrameForge.exe).
+
+          The DXGI-Hook-Experimental folder contains the separate experimental
+          in-process hook and loader. Read README-HOOK.txt before using it.
+          It is intended for offline single-player testing only.
+
+          The RIFE model and ONNX Runtime DLLs are included. No separate
+          dependency download is required for the packaged components.
+          "@ | Set-Content -Encoding UTF8 (Join-Path $root "START-HERE.txt")
+          $zip = Join-Path $env:RUNNER_TEMP "FrameForge-Complete-Windows-x64.zip"
+          Compress-Archive -Path (Join-Path $root "*") -DestinationPath $zip -CompressionLevel Optimal
+
+      - name: Upload single complete Windows download
         uses: actions/upload-artifact@v4
         with:
-          name: FrameForge-DXGI-RIFE-hook-Windows-x64
-          path: ${{ runner.temp }}\FrameForge-DXGI-RIFE-hook\*
+          name: FrameForge-Complete-Windows-x64
+          path: ${{ runner.temp }}\\FrameForge-Complete-Windows-x64.zip
           if-no-files-found: error
-          retention-days: 14
+          retention-days: 30
