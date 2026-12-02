@@ -199,7 +199,9 @@ bool WriteFrameToBackBuffer(IDXGISwapChain* swapChain, ID3D11DeviceContext* cont
 
 bool TryInsertRifeFrame(IDXGISwapChain* swapChain, const DXGI_SWAP_CHAIN_DESC& swapDesc,
                         ID3D11DeviceContext* context,
-                        const CaptureFrame& currentFrame, UINT syncInterval, UINT flags) {
+                        const CaptureFrame& currentFrame, UINT syncInterval, UINT flags,
+                        HRESULT& handledResult) {
+    handledResult = S_OK;
 #ifndef FRAMEFORGE_WITH_ONNXRUNTIME
     (void)swapChain; (void)swapDesc; (void)context;
     (void)currentFrame; (void)syncInterval; (void)flags;
@@ -257,12 +259,14 @@ bool TryInsertRifeFrame(IDXGISwapChain* swapChain, const DXGI_SWAP_CHAIN_DESC& s
         WriteLog(L"RIFE midpoint was presented, but restoring the original frame failed; disabling insertion.");
         g_rife->Stop();
         g_rifeStarted = false;
+        handledResult = generatedHr;
         return true;
     }
     const HRESULT originalHr = g_originalPresent(swapChain, syncInterval, flags);
     g_insertedCount.fetch_add(1, std::memory_order_relaxed);
     g_lastInferenceMs.store(inferenceMs, std::memory_order_relaxed);
     if (FAILED(originalHr)) WriteLog(L"Original Present failed after RIFE midpoint insertion.");
+    handledResult = originalHr;
     // The generated Present has already happened. Do not retry from HookPresent,
     // which would otherwise submit the current game frame a second time.
     return true;
@@ -308,6 +312,7 @@ HRESULT STDMETHODCALLTYPE HookPresent(IDXGISwapChain* swapChain, UINT syncInterv
                 CaptureFrame currentFrame;
                 if (ReadBackBuffer(swapChain, device, context, currentFrame)) {
                     bool inserted = false;
+                    HRESULT insertionResult = S_OK;
 #ifdef FRAMEFORGE_WITH_ONNXRUNTIME
                     if (g_rifeStarted) {
                         if (currentFrame.width != g_lastFrameWidth ||
@@ -319,14 +324,14 @@ HRESULT STDMETHODCALLTYPE HookPresent(IDXGISwapChain* swapChain, UINT syncInterv
                         g_rife->Submit(currentFrame);
                         if (g_haveRifePair) {
                             inserted = TryInsertRifeFrame(swapChain, swapDesc,
-                                context, currentFrame, syncInterval, flags);
+                            context, currentFrame, syncInterval, flags, insertionResult);
                         }
                         g_haveRifePair = true;
                     }
 #endif
                     context->Release();
                     device->Release();
-                    if (inserted) return S_OK;
+                    if (inserted) return insertionResult;
                     return g_originalPresent(swapChain, syncInterval, flags);
                 } else {
                     // Break the pair after a failed readback so we never synthesize
