@@ -295,7 +295,8 @@ bool AsyncCaptureEnabled() {
 }
 
 bool ReadBackBuffer(IDXGISwapChain* swapChain, ID3D11Device* device,
-                    ID3D11DeviceContext* context, CaptureFrame& frame) {
+                    ID3D11DeviceContext* context, CaptureFrame& frame,
+                    std::uint64_t frameSequence) {
     ID3D11Texture2D* backBuffer = nullptr;
     if (FAILED(swapChain->GetBuffer(0, __uuidof(ID3D11Texture2D),
         reinterpret_cast<void**>(&backBuffer))) || !backBuffer)
@@ -323,7 +324,7 @@ bool ReadBackBuffer(IDXGISwapChain* swapChain, ID3D11Device* device,
 
     frame.width = static_cast<int>(desc.Width);
     frame.height = static_cast<int>(desc.Height);
-    frame.sequence = ++g_captureSequence;
+    frame.sequence = frameSequence;
     frame.captureTimestampNs = static_cast<std::uint64_t>(
         std::chrono::duration_cast<std::chrono::nanoseconds>(
             std::chrono::steady_clock::now().time_since_epoch()).count());
@@ -646,7 +647,12 @@ HRESULT STDMETHODCALLTYPE HookPresent(IDXGISwapChain* swapChain, UINT syncInterv
                     // presentation latency for ordered frame insertion.
                     return scheduledResult;
                 }
-                const bool captured = ReadBackBuffer(swapChain, device, context, currentFrame);
+                // Advance for every original Present, not only successful readbacks.
+                // A failed capture must leave a sequence gap so RIFE never blends
+                // frames from opposite sides of a missing source frame.
+                const std::uint64_t frameSequence = ++g_captureSequence;
+                const bool captured = ReadBackBuffer(
+                    swapChain, device, context, currentFrame, frameSequence);
                 g_lastCaptureMs.store(std::chrono::duration<float, std::milli>(
                     std::chrono::steady_clock::now() - captureStarted).count(), std::memory_order_relaxed);
                 if (captured) {
