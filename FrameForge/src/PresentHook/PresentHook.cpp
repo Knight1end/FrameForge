@@ -231,7 +231,7 @@ bool TryInsertRifeFrame(IDXGISwapChain* swapChain, const DXGI_SWAP_CHAIN_DESC& s
     if (waitLength && waitLength < ARRAYSIZE(waitValue)) {
         wchar_t* end = nullptr;
         const unsigned long configured = wcstoul(waitValue, &end, 10);
-        if (end != waitValue && *end == L'\\0')
+        if (end != waitValue && *end == L'\0')
             waitMs = static_cast<DWORD>((std::min)(configured, 12UL));
     }
     const auto waitStarted = std::chrono::steady_clock::now();
