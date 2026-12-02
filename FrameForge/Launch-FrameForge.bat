@@ -36,7 +36,27 @@ if not exist "models\rife49.onnx" (
   exit /b 2
 )
 
-start "" "%~dp0FrameForge.exe"
+if exist "%~dp0build\Release\FrameForge.exe" (
+  set "APP_DIR=%~dp0build\Release"
+) else (
+  set "APP_DIR=%~dp0"
+)
+if not exist "%APP_DIR%\FrameForge.exe" (
+  echo FrameForge.exe was not found. Build the project or extract the release package.
+  pause
+  exit /b 5
+)
+if not exist "%APP_DIR%\onnxruntime_providers_cuda.dll" (
+  echo Missing ONNX Runtime CUDA provider DLL in "%APP_DIR%".
+  pause
+  exit /b 2
+)
+if not exist "%APP_DIR%\models\rife49.onnx" (
+  echo Missing RIFE model in "%APP_DIR%\models". Run Setup-AI.bat and rebuild.
+  pause
+  exit /b 2
+)
+start "" "%APP_DIR%\FrameForge.exe"
 exit /b 0
 
 :missing_cuda
