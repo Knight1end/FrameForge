@@ -3,7 +3,7 @@
 **Offline single-player test applications only. Experimental. No anti-cheat bypass.**
 
 This package contains:
-- `FrameForgePresentHook.dll`: D3D11 DXGI Present hook with optional RIFE midpoint insertion.
+- `FrameForgePresentHook.dll`: D3D11 DXGI Present hook with ordered RIFE midpoint insertion enabled by default.
 - `FrameForgeHookLoader.exe`: explicit process/window selector and install/uninstall helper.
 - `models/rife49.onnx`: Practical-RIFE 4.9 ONNX model and its MIT licence notice.
 - ONNX Runtime DLLs and applicable third-party notices.
@@ -39,15 +39,17 @@ The loader reports whether the hook installation succeeded. RIFE initialization 
 
 The log distinguishes game Present rate from successfully inserted RIFE midpoint count/rate and reports the most recent capture/readback, wait, and inference durations. These are diagnostic timings, not end-to-end display latency.
 
-## Experimental nonblocking capture mode
+## Ordered in-game insertion
 
-To benchmark asynchronous GPU readback without blocking Present for a CPU Map, set this environment variable in the target process before loading the hook:
+Ordered asynchronous insertion is enabled by default; no environment variable is required. The hook uses a three-slot D3D11 staging ring, polls completed copies with `D3D11_MAP_FLAG_DO_NOT_WAIT`, and submits completed frames to the RIFE worker without waiting for readback or inference on the game's Present call. It holds captured source frames and emits `A, midpoint(A,B), B` in sequence when the exact midpoint is ready. If inference falls behind by more than six captured frames, it releases old source frames without interpolation to bound queue latency; stale midpoints are discarded. If a readback cannot be queued, the current game frame is presented untouched and delayed work is flushed to avoid freezing or presenting older frames after newer ones.
+
+To opt into the older synchronous bounded-wait path instead, set this variable in the target process before loading the hook:
 
 ```cmd
-set FRAMEFORGE_ASYNC_CAPTURE=1
+set FRAMEFORGE_ASYNC_CAPTURE=0
 ```
 
-This mode uses a three-slot D3D11 staging ring, polls completed copies with `D3D11_MAP_FLAG_DO_NOT_WAIT`, and submits completed frames to the RIFE worker without waiting for readback or inference on the game's Present call. A delayed presentation scheduler holds source frames and emits `A, midpoint(A,B), B` in sequence when the matching midpoint is ready. If inference falls behind by more than six captured frames, it releases old source frames without interpolation to bound queue latency; stale midpoints are discarded. The log reports completed asynchronous readbacks and ring drops. This mode is experimental and may add visible frame latency; test offline only.
+The synchronous path waits up to the configured render-thread budget and may stall the game. A delayed presentation scheduler holds source frames and emits `A, midpoint(A,B), B` in sequence when the matching midpoint is ready. If inference falls behind by more than six captured frames, it releases old source frames without interpolation to bound queue latency; stale midpoints are discarded. The log reports completed asynchronous readbacks and ring drops. Ordered insertion is experimental and adds presentation latency by design; test offline only.
 
 ## Remove
 
