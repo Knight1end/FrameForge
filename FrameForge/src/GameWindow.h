@@ -7,6 +7,7 @@ struct GameWindow {
     HWND handle{};
     std::wstring title;
     std::wstring process;
+    std::wstring graphicsRuntime;
 };
 
 std::vector<GameWindow> FindGameWindows();
