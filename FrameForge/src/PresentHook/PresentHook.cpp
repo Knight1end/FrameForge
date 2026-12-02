@@ -560,7 +560,16 @@ HRESULT STDMETHODCALLTYPE HookPresent(IDXGISwapChain* swapChain, UINT syncInterv
             swapDesc.SampleDesc.Count != 1) {
             g_haveRifePair = false;
             if (!g_loggedUnsupported) {
-                WriteLog(L"RIFE insertion skipped: target swapchain is not a supported windowed D3D11 DISCARD/BGRA8/single-sample swapchain.");
+                wchar_t compatibility[512]{};
+                swprintf_s(compatibility,
+                    L"RIFE insertion skipped: unsupported D3D11 swapchain (windowed=%u, effect=%u, format=%u, samples=%u, size=%ux%u). Required: windowed DISCARD, BGRA8, single-sample, <=2560x1440.",
+                    swapDesc.Windowed ? 1u : 0u,
+                    static_cast<unsigned>(swapDesc.SwapEffect),
+                    static_cast<unsigned>(swapDesc.BufferDesc.Format),
+                    swapDesc.SampleDesc.Count,
+                    swapDesc.BufferDesc.Width,
+                    swapDesc.BufferDesc.Height);
+                WriteLog(compatibility);
                 g_loggedUnsupported = true;
             }
             return g_originalPresent(swapChain, syncInterval, flags);
@@ -777,6 +786,13 @@ BOOL WINAPI FrameForgeInstallPresentHook(HWND targetWindow) {
         g_rifeStarted = false;
         return FALSE;
     }
+
+    DWORD targetPid = 0;
+    GetWindowThreadProcessId(targetWindow, &targetPid);
+    wchar_t targetMessage[256]{};
+    swprintf_s(targetMessage, L"Hook attached to selected HWND 0x%p (PID %lu). Waiting for compatible D3D11 Presents.",
+        targetWindow, targetPid);
+    WriteLog(targetMessage);
 
     g_targetWindow = targetWindow;
     g_presentCount.store(0);
