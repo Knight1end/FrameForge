@@ -345,7 +345,6 @@ void FrameInterpolationEngine::Stop() {
     ready_=false;
 #ifdef FRAMEFORGE_WITH_ONNXRUNTIME
     session_.reset(); env_.reset();
-    useCuda_ = false;
 #endif
     std::lock_guard lock(mutex_);
     pending_={}; previous_={}; latestOutput_={}; completedOutputs_.clear(); nextOutputSequence_=0; lastReadSequence_=0;
