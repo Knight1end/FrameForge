@@ -40,7 +40,7 @@ Configure and build the normal FrameForge project. With the ONNX Runtime GPU SDK
 - `FrameForgePresentHook.dll`
 - `FrameForgeHookLoader.exe`
 
-The hook target links the same `FrameInterpolation.cpp` engine and copies ONNX Runtime DLLs plus `models\\rife49.onnx` beside the DLL.
+The hook target links the same `FrameInterpolation.cpp` engine and copies ONNX Runtime DLLs plus `models\\rife49.onnx` beside the DLL. CMake also builds `FrameForgeD3D11TestApp.exe`, an offline moving-pattern application using a known D3D11 `FLIP_DISCARD` swapchain and the hooked `Present` entry point.
 
 ## Install / remove
 
@@ -77,7 +77,7 @@ The DLL expects `models\\rife49.onnx` beside itself. Alternatively set `FRAMEFOR
 - RIFE inference must finish within the bounded wait to be inserted. The current CPU packing / readback path may not meet 60-FPS frame budgets on every system. Quarter-resolution inference is now the default (`FRAMEFORGE_RIFE_SCALE=2` selects half-resolution detail), and the large CPU input tensor buffers are reused between inferences.
 - The D3D11 insertion path supports legacy DISCARD and flip-model swapchains when IDXGISwapChain3 is available. The current backbuffer index is queried for every read/write. Applications that exclusively call Present1 remain unsupported.
 - Resize/device-loss handling now invalidates the asynchronous readback ring and queued frames when the D3D11 device, dimensions, or format changes. Present1, D3D12, Vulkan, HDR, and GPU-resident ONNX I/O binding are not implemented.
-- The Windows workflow now includes the ONNX-enabled hook target in its build and assembles a separate hook package. This is build/package automation only; it does not prove that the DLL attaches safely to every application or that a particular game's swapchain is compatible. Runtime validation on an offline D3D11 DISCARD test application is still required.
+- The Windows workflow now includes the ONNX-enabled hook target in its build and assembles a separate hook package. This is build/package automation only; it does not prove that the DLL attaches safely to every application or that a particular game's swapchain is compatible. Runtime validation on the included offline D3D11 flip-discard test application is still required. Start the test app, refresh the FrameForge game-window list, select its window, attach the hook, and inspect the per-process log. This exercises the flip-model path without involving multiplayer or anti-cheat software.
 - The `fix/cuda-cudnn-preload` branch remains unchanged.
 
 

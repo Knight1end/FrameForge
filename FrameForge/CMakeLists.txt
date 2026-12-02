@@ -43,6 +43,13 @@ if(FRAMEFORGE_BUILD_PRESENT_HOOK)
         RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/PresentHook"
         LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/PresentHook"
     )
+    # Offline D3D11 flip-discard test target for validating the in-process
+    # Present hook against a known, deterministic swapchain implementation.
+    add_executable(FrameForgeD3D11TestApp WIN32 src/PresentHook/D3D11FlipTestApp.cpp)
+    target_compile_features(FrameForgeD3D11TestApp PRIVATE cxx_std_20)
+    target_compile_definitions(FrameForgeD3D11TestApp PRIVATE UNICODE _UNICODE WIN32_LEAN_AND_MEAN NOMINMAX WINVER=0x0A00 _WIN32_WINNT=0x0A00)
+    target_link_libraries(FrameForgeD3D11TestApp PRIVATE user32 d3d11 dxgi)
+
     add_executable(FrameForgeHookLoader src/PresentHook/HookLoader.cpp)
     target_compile_features(FrameForgeHookLoader PRIVATE cxx_std_20)
     target_compile_definitions(FrameForgeHookLoader PRIVATE UNICODE _UNICODE WIN32_LEAN_AND_MEAN NOMINMAX)
