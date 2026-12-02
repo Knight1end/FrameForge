@@ -53,7 +53,7 @@ jobs:
       - name: Assemble ready-to-run Windows package
         shell: pwsh
         run: |
-          $package = Join-Path $env:RUNNER_TEMP "FrameForge-0.4.0-Windows-x64"
+          $package = Join-Path $env:RUNNER_TEMP "FrameForge-1.0.0-rc.1-Windows-x64"
           New-Item -ItemType Directory -Force -Path $package,(Join-Path $package "models") | Out-Null
           Copy-Item .\build-onnx\Release\FrameForge.exe $package
           Copy-Item .\build-onnx\Release\FrameForgeInferenceSmokeTest.exe $package
@@ -93,7 +93,7 @@ jobs:
           $app = Join-Path $root "FrameForge"
           $hook = Join-Path $root "DXGI-Hook-Experimental"
           New-Item -ItemType Directory -Force -Path $app,$hook | Out-Null
-          Copy-Item (Join-Path $env:RUNNER_TEMP "FrameForge-0.4.0-Windows-x64\*") $app -Recurse -Force
+          Copy-Item (Join-Path $env:RUNNER_TEMP "FrameForge-1.0.0-rc.1-Windows-x64\*") $app -Recurse -Force
           Copy-Item (Join-Path $env:RUNNER_TEMP "FrameForge-DXGI-RIFE-hook\*") $hook -Recurse -Force
           @"
           FRAMEFORGE COMPLETE WINDOWS PACKAGE
