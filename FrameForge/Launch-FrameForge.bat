@@ -25,17 +25,6 @@ where cudart64_13.dll >nul 2>nul || goto :missing_cuda
 where cublas64_13.dll >nul 2>nul || goto :missing_cuda
 where cudnn64_9.dll >nul 2>nul || goto :missing_cudnn
 
-if not exist "onnxruntime_providers_cuda.dll" (
-  echo Missing ONNX Runtime CUDA provider DLL. Re-extract the complete package.
-  pause
-  exit /b 2
-)
-if not exist "models\rife49.onnx" (
-  echo Missing RIFE model: models\rife49.onnx
-  pause
-  exit /b 2
-)
-
 if exist "%~dp0build\Release\FrameForge.exe" (
   set "APP_DIR=%~dp0build\Release"
 ) else (
