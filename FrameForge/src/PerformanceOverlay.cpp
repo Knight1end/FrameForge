@@ -55,9 +55,16 @@ void PerformanceOverlay::Update(float captureFps, float generatedFps, float capt
     generatedFps_ = std::max(0.0f, generatedFps);
     captureAgeMs_ = std::max(0.0f, captureAgeMs);
     aiReady_ = aiReady;
-    captureHistory_[historyIndex_] = captureFps_;
-    generatedHistory_[historyIndex_] = generatedFps_;
-    historyIndex_ = (historyIndex_ + 1) % captureHistory_.size();
+    // The UI refreshes around 30 times per second. The graph is a 60-second
+    // history, so record one sample per second rather than duplicating values.
+    const auto now = std::chrono::steady_clock::now();
+    if (lastHistorySample_.time_since_epoch().count() == 0 ||
+        now - lastHistorySample_ >= std::chrono::seconds(1)) {
+        captureHistory_[historyIndex_] = captureFps_;
+        generatedHistory_[historyIndex_] = generatedFps_;
+        historyIndex_ = (historyIndex_ + 1) % captureHistory_.size();
+        lastHistorySample_ = now;
+    }
     RefreshVisibility();
     if (hwnd_ && IsWindowVisible(hwnd_)) InvalidateRect(hwnd_, nullptr, FALSE);
 }
@@ -115,7 +122,7 @@ void PerformanceOverlay::Paint(HDC dc) {
     SelectObject(dc, small);
 
     SetTextColor(dc, CAPTURE);
-    std::wstring capture = L"CAPTURE  " + std::to_wstring(static_cast<int>(captureFps_ + 0.5f)) + L" FPS";
+    std::wstring capture = L"DESKTOP UPDATES  " + std::to_wstring(static_cast<int>(captureFps_ + 0.5f)) + L" FPS";
     TextOutW(dc, 12, 34, capture.c_str(), static_cast<int>(capture.size()));
 
     SetTextColor(dc, GENERATED);
@@ -128,10 +135,12 @@ void PerformanceOverlay::Paint(HDC dc) {
     SetTextColor(dc, MUTED);
     std::wstring age = L"CAPTURE AGE  " + std::to_wstring(captureAgeMs_) + L" ms";
     TextOutW(dc, 12, 72, age.c_str(), static_cast<int>(age.size()));
-    const wchar_t* note = L"Controller: hold LB+RB+View+Menu";
+    const wchar_t* note = L"Desktop updates != actual game FPS";
     TextOutW(dc, 12, 91, note, lstrlenW(note));
+    const wchar_t* hotkey = L"Controller: hold LB+RB+View+Menu";
+    TextOutW(dc, 12, 101, hotkey, lstrlenW(hotkey));
 
-    RECT graph{ 12, 110, 288, 163 };
+    RECT graph{ 12, 120, 288, 163 };
     HPEN gridPen = CreatePen(PS_SOLID, 1, RGB(48, 57, 70));
     HGDIOBJ oldPen = SelectObject(dc, gridPen);
     for (int i = 0; i <= 2; ++i) {
@@ -140,15 +149,20 @@ void PerformanceOverlay::Paint(HDC dc) {
         LineTo(dc, graph.right, y);
     }
 
+    float graphMax = 60.0f;
+    for (float value : captureHistory_) graphMax = (std::max)(graphMax, value);
+    for (float value : generatedHistory_) graphMax = (std::max)(graphMax, value);
+    graphMax = std::ceil(graphMax / 30.0f) * 30.0f;
+
     auto drawSeries = [&](const std::array<float, 60>& values, COLORREF color) {
         HPEN pen = CreatePen(PS_SOLID, 2, color);
         SelectObject(dc, pen);
         POINT points[60]{};
         for (size_t i = 0; i < values.size(); ++i) {
             const size_t index = (historyIndex_ + i) % values.size();
-            const float value = std::clamp(values[index], 0.0f, 240.0f);
+            const float value = std::clamp(values[index], 0.0f, graphMax);
             points[i].x = graph.left + static_cast<LONG>(i) * (graph.right - graph.left - 1) / 59;
-            points[i].y = graph.bottom - 1 - static_cast<LONG>(value / 240.0f * (graph.bottom - graph.top - 2));
+            points[i].y = graph.bottom - 1 - static_cast<LONG>(value / graphMax * (graph.bottom - graph.top - 2));
         }
         Polyline(dc, points, 60);
         SelectObject(dc, oldPen);
