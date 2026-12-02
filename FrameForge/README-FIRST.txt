@@ -1,4 +1,4 @@
-FrameForge 0.4.0 - Windows x64 AI preview
+FrameForge 1.0.0-rc.1 - Windows x64 reliability release candidate
 
 QUICK START
 1. Install the current NVIDIA driver for your GeForce RTX GPU.
