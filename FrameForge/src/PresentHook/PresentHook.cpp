@@ -422,7 +422,8 @@ BOOL WINAPI FrameForgeInstallPresentHook(HWND targetWindow) {
     VirtualProtect(slot, sizeof(void*), oldProtect, &ignored);
     if (!g_originalPresent) {
         g_presentSlot = nullptr;
-        if (g_rife) { g_rife->Stop(); g_rifeStarted = false; }
+        if (g_rife) { g_rife->Stop(); delete g_rife; g_rife = nullptr; }
+        g_rifeStarted = false;
         return FALSE;
     }
 
