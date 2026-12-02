@@ -222,7 +222,7 @@ bool FrameInterpolationEngine::Start(const std::wstring& modelPath, bool require
         {
             std::lock_guard lock(mutex_);
             pending_={}; previous_={}; latestOutput_={}; nextOutputSequence_=0; lastReadSequence_=0;
-            status_=L"RIFE 4.9 loaded. CUDA execution provider selected.";
+            status_=L"RIFE 4.9 loaded. CUDA selected; half-resolution inference enabled.";
         }
         worker_=std::thread(&FrameInterpolationEngine::Worker,this);
         return true;
@@ -298,7 +298,7 @@ void FrameInterpolationEngine::Worker() {
                 generated.sequence=++nextOutputSequence_;
                 latestOutput_=std::move(generated);
                 latestInferenceMs_=ms;
-                status_=L"RIFE interpolation active (CUDA).";
+                status_=L"RIFE interpolation active (CUDA, half resolution).";
             } else if(!error.empty()) {
                 std::lock_guard lock(mutex_); status_=error;
             }
