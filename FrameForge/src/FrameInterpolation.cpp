@@ -348,6 +348,9 @@ void FrameInterpolationEngine::Stop() {
 #endif
     std::lock_guard lock(mutex_);
     pending_={}; previous_={}; latestOutput_={}; nextOutputSequence_=0; lastReadSequence_=0;
+    latestInferenceMs_ = 0.0f;
+    latestMetrics_ = {};
+    droppedPendingFrames_ = 0;
 }
 
 void FrameInterpolationEngine::Submit(const CaptureFrame& frame) {
