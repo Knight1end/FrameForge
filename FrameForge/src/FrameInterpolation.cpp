@@ -8,6 +8,7 @@
 #include <stdexcept>
 #include <string>
 #include <vector>
+#include <utility>
 #include <windows.h>
 
 namespace {
@@ -268,7 +269,7 @@ void FrameInterpolationEngine::Submit(const CaptureFrame& frame) {
 bool FrameInterpolationEngine::GetLatestFrame(CaptureFrame& frame,float& inferenceMs) {
     std::lock_guard lock(mutex_);
     if(latestOutput_.bgra.empty() || latestOutput_.sequence==lastReadSequence_) return false;
-    frame=latestOutput_;
+    frame=std::move(latestOutput_);
     inferenceMs=latestInferenceMs_;
     lastReadSequence_=latestOutput_.sequence;
     return true;
@@ -283,7 +284,7 @@ bool FrameInterpolationEngine::WaitForLatestFrame(CaptureFrame& frame,float& inf
     });
     if (!ready || latestOutput_.bgra.empty() ||
         latestOutput_.sequence == lastReadSequence_) return false;
-    frame = latestOutput_;
+    frame = std::move(latestOutput_);
     inferenceMs = latestInferenceMs_;
     lastReadSequence_ = latestOutput_.sequence;
     return true;
