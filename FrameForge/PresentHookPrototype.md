@@ -19,7 +19,7 @@ This branch adds an in-process DXGI hook DLL and a bounded RIFE frame-insertion 
 ## Compatibility gate
 
 Frame insertion is enabled only when all of these are true:
-- The selected swapchain is D3D11.
+- The selected swapchain is D3D11 and windowed (not exclusive fullscreen).
 - `DXGI_SWAP_EFFECT_DISCARD` is used.
 - The backbuffer is `DXGI_FORMAT_B8G8R8A8_UNORM`, single-sampled.
 - Dimensions are no larger than 2560x1440.
