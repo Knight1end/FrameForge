@@ -101,9 +101,14 @@ endif()
 
 # The hook target is declared above, but ONNX Runtime is discovered below it.
 # Attach the same RIFE implementation only after the SDK paths are known.
-if(TARGET FrameForgePresentHook AND ORT_INCLUDE_DIR AND ORT_LIBRARY)
+if(TARGET FrameForgePresentHook)
+    # Always compile the engine wrapper so telemetry-only builds also link cleanly.
     target_sources(FrameForgePresentHook PRIVATE src/FrameInterpolation.cpp src/Capture.h src/FrameInterpolation.h)
-    target_include_directories(FrameForgePresentHook PRIVATE "${ORT_INCLUDE_DIR}" "${ORT_INCLUDE_DIR}/onnxruntime" src)
+    target_include_directories(FrameForgePresentHook PRIVATE src)
+endif()
+
+if(TARGET FrameForgePresentHook AND ORT_INCLUDE_DIR AND ORT_LIBRARY)
+    target_include_directories(FrameForgePresentHook PRIVATE "${ORT_INCLUDE_DIR}" "${ORT_INCLUDE_DIR}/onnxruntime")
     target_link_libraries(FrameForgePresentHook PRIVATE "${ORT_LIBRARY}")
     target_compile_definitions(FrameForgePresentHook PRIVATE FRAMEFORGE_WITH_ONNXRUNTIME=1)
     if(ORT_RUNTIME_DLLS)
