@@ -310,6 +310,10 @@ HRESULT STDMETHODCALLTYPE HookPresent(IDXGISwapChain* swapChain, UINT syncInterv
                     device->Release();
                     if (inserted) return S_OK;
                     return g_originalPresent(swapChain, syncInterval, flags);
+                } else {
+                    // Break the pair after a failed readback so we never synthesize
+                    // across an uncaptured source frame.
+                    g_haveRifePair = false;
                 }
                 context->Release();
             }
