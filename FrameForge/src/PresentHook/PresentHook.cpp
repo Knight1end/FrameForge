@@ -517,6 +517,11 @@ bool TryInsertRifeFrame(IDXGISwapChain* swapChain, const DXGI_SWAP_CHAIN_DESC& s
         WriteFrameToBackBuffer(swapChain, context, currentFrame);
         return false;
     }
+    // Count the midpoint at the point it has actually been submitted to the
+    // game's swapchain. Restoration of the original frame is a separate step;
+    // a restoration failure must not erase a frame that was already presented.
+    g_insertedCount.fetch_add(1, std::memory_order_relaxed);
+    g_lastInferenceMs.store(inferenceMs, std::memory_order_relaxed);
 
     if (!WriteFrameToBackBuffer(swapChain, context, currentFrame)) {
         WriteLog(L"RIFE midpoint was presented, but restoring the original frame failed; disabling insertion.");
@@ -526,8 +531,6 @@ bool TryInsertRifeFrame(IDXGISwapChain* swapChain, const DXGI_SWAP_CHAIN_DESC& s
         return true;
     }
     const HRESULT originalHr = g_originalPresent(swapChain, syncInterval, flags);
-    g_insertedCount.fetch_add(1, std::memory_order_relaxed);
-    g_lastInferenceMs.store(inferenceMs, std::memory_order_relaxed);
     if (FAILED(originalHr)) WriteLog(L"Original Present failed after RIFE midpoint insertion.");
     handledResult = originalHr;
     // The generated Present has already happened. Do not retry from HookPresent,
