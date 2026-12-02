@@ -176,6 +176,12 @@ void CaptureSession::Run(HWND targetWindow) {
             break;
         }
 
+        // Ignore cursor-only updates: they are not newly presented game images.
+        if (frameInfo.LastPresentTime.QuadPart == 0) {
+            duplication->ReleaseFrame();
+            continue;
+        }
+
         ID3D11Texture2D* desktopTexture = nullptr;
         hr = desktopResource->QueryInterface(__uuidof(ID3D11Texture2D),
             reinterpret_cast<void**>(&desktopTexture));
