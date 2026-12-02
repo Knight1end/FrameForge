@@ -260,7 +260,9 @@ void FrameInterpolationEngine::Submit(const CaptureFrame& frame) {
         // Latest-frame-wins queue: drop stale work rather than accumulating latency.
         pending_=frame;
     }
-    cv_.notify_one();
+    // Both the inference worker and presentation thread wait on this condition
+    // variable; notify_all prevents waking only the consumer while the worker sleeps.
+    cv_.notify_all();
 }
 
 bool FrameInterpolationEngine::GetLatestFrame(CaptureFrame& frame,float& inferenceMs) {
