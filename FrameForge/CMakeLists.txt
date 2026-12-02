@@ -38,20 +38,6 @@ if(FRAMEFORGE_BUILD_PRESENT_HOOK)
     )
     target_link_libraries(FrameForgePresentHook PRIVATE d3d11 dxgi user32)
 
-    # Reuse the same verified RIFE 4.9 ONNX engine inside the target process.
-    # The hook remains buildable in telemetry-only mode when the AI SDK is absent.
-    if(ORT_INCLUDE_DIR AND ORT_LIBRARY)
-        target_sources(FrameForgePresentHook PRIVATE src/FrameInterpolation.cpp src/Capture.h src/FrameInterpolation.h)
-        target_include_directories(FrameForgePresentHook PRIVATE "${ORT_INCLUDE_DIR}" "${ORT_INCLUDE_DIR}/onnxruntime" src)
-        target_link_libraries(FrameForgePresentHook PRIVATE "${ORT_LIBRARY}")
-        target_compile_definitions(FrameForgePresentHook PRIVATE FRAMEFORGE_WITH_ONNXRUNTIME=1)
-        if(ORT_RUNTIME_DLLS)
-            add_custom_command(TARGET FrameForgePresentHook POST_BUILD
-                COMMAND ${CMAKE_COMMAND} -E copy_if_different
-                    ${ORT_RUNTIME_DLLS} $<TARGET_FILE_DIR:FrameForgePresentHook>)
-        endif()
-    endif()
-
     set_target_properties(FrameForgePresentHook PROPERTIES
         OUTPUT_NAME "FrameForgePresentHook"
         RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/PresentHook"
@@ -111,6 +97,20 @@ if(ORT_INCLUDE_DIR AND ORT_LIBRARY)
     message(STATUS "FrameForge: ONNX Runtime found; RIFE CUDA inference enabled")
 else()
     message(WARNING "ONNX Runtime GPU package not found. FrameForge will build in capture-only mode. Run Setup-AI.ps1 and reconfigure.")
+endif()
+
+# The hook target is declared above, but ONNX Runtime is discovered below it.
+# Attach the same RIFE implementation only after the SDK paths are known.
+if(TARGET FrameForgePresentHook AND ORT_INCLUDE_DIR AND ORT_LIBRARY)
+    target_sources(FrameForgePresentHook PRIVATE src/FrameInterpolation.cpp src/Capture.h src/FrameInterpolation.h)
+    target_include_directories(FrameForgePresentHook PRIVATE "${ORT_INCLUDE_DIR}" "${ORT_INCLUDE_DIR}/onnxruntime" src)
+    target_link_libraries(FrameForgePresentHook PRIVATE "${ORT_LIBRARY}")
+    target_compile_definitions(FrameForgePresentHook PRIVATE FRAMEFORGE_WITH_ONNXRUNTIME=1)
+    if(ORT_RUNTIME_DLLS)
+        add_custom_command(TARGET FrameForgePresentHook POST_BUILD
+            COMMAND ${CMAKE_COMMAND} -E copy_if_different
+                ${ORT_RUNTIME_DLLS} $<TARGET_FILE_DIR:FrameForgePresentHook>)
+    endif()
 endif()
 
 # Place the separately downloaded RIFE model beside the executable when present.
