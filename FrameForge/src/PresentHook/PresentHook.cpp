@@ -247,8 +247,8 @@ bool TryInsertRifeFrame(IDXGISwapChain* swapChain, const DXGI_SWAP_CHAIN_DESC& s
 
     // Present the synthesized midpoint without waiting for vblank, then restore
     // the game's current frame into the same DISCARD backbuffer and present it
-    // with the game's original sync interval. The app's simulation/input cadence
-    // is not modified; this only adds an extra display present when RIFE is ready.
+    // with the game's original sync interval. Game logic is not patched, but the
+    // bounded wait and CPU readback can stall the render thread.
     const HRESULT generatedHr = g_originalPresent(swapChain, 0, 0);
     if (FAILED(generatedHr)) {
         WriteFrameToBackBuffer(swapChain, context, currentFrame);
