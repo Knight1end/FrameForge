@@ -5,6 +5,7 @@
 #include <dxgi.h>
 #include <atomic>
 #include <chrono>
+#include <cwchar>
 #include <cstdint>
 #include <string>
 #include <windows.h>
