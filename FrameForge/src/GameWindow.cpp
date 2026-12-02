@@ -32,10 +32,20 @@ std::wstring DetectGraphicsRuntime(DWORD processId) {
     HANDLE process = OpenProcess(PROCESS_QUERY_INFORMATION | PROCESS_VM_READ, FALSE, processId);
     if (!process) return L"Runtime access denied";
 
+    BOOL targetWow64 = FALSE;
+    BOOL currentWow64 = FALSE;
+    const bool targetArchKnown = IsWow64Process(process, &targetWow64) != FALSE;
+    const bool currentArchKnown = IsWow64Process(GetCurrentProcess(), &currentWow64) != FALSE;
+    DWORD moduleFilter = LIST_MODULES_ALL;
+    if (targetArchKnown && currentArchKnown) {
+        // A 64-bit FrameForge process can inspect either architecture. Use the
+        // target's actual module bitness rather than always asking for x64 DLLs.
+        moduleFilter = targetWow64 ? LIST_MODULES_32BIT : LIST_MODULES_64BIT;
+    }
     HMODULE modules[1024]{};
     DWORD needed = 0;
     std::vector<std::wstring> names;
-    if (EnumProcessModulesEx(process, modules, sizeof(modules), &needed, LIST_MODULES_64BIT)) {
+    if (EnumProcessModulesEx(process, modules, sizeof(modules), &needed, moduleFilter)) {
         const size_t count = (std::min)(static_cast<size_t>(needed / sizeof(HMODULE)), std::size(modules));
         for (size_t i = 0; i < count; ++i) {
             wchar_t path[MAX_PATH]{};

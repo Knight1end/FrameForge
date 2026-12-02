@@ -162,6 +162,7 @@ std::uint64_t g_asyncLastDisplayedSource = 0;
 
 void ResetAsyncReadbackRing() {
     for (auto& slot : g_asyncSlots) {
+        if (slot.pending) ++g_asyncDropped;
         if (slot.staging) slot.staging->Release();
         slot = {};
     }
@@ -169,6 +170,13 @@ void ResetAsyncReadbackRing() {
     g_asyncDevice = nullptr;
     g_asyncWidth = g_asyncHeight = 0;
     g_asyncFormat = DXGI_FORMAT_UNKNOWN;
+
+    // Device loss and resize invalidate every queued CPU frame from the old
+    // surface. Keep the sequence monotonic so new captures cannot match stale
+    // RIFE output from before the reset.
+    g_asyncSourceFrames.clear();
+    g_asyncGeneratedFrames.clear();
+    g_asyncLastDisplayedSource = g_asyncSequence;
 }
 
 bool EnsureAsyncReadbackRing(ID3D11Device* device, const D3D11_TEXTURE2D_DESC& source) {
@@ -365,8 +373,10 @@ bool RunAsyncPresentationScheduler(IDXGISwapChain* swapChain,
     float inferenceMs = 0.0f;
     while (g_rife->GetNextGeneratedFrame(generated, inferenceMs)) {
         g_asyncGeneratedFrames.push_back(std::move(generated));
-        while (g_asyncGeneratedFrames.size() > 4)
+        while (g_asyncGeneratedFrames.size() > 4) {
             g_asyncGeneratedFrames.pop_front();
+            ++g_asyncDropped;
+        }
     }
 
     bool presentedAny = false;
@@ -392,6 +402,7 @@ bool RunAsyncPresentationScheduler(IDXGISwapChain* swapChain,
 
         if (midpoint.sourceSecondSequence <= g_asyncLastDisplayedSource) {
             g_asyncGeneratedFrames.pop_front();
+            ++g_asyncDropped;
             continue;
         }
         if (second == g_asyncSourceFrames.end()) {
@@ -409,6 +420,7 @@ bool RunAsyncPresentationScheduler(IDXGISwapChain* swapChain,
             // was already displayed; otherwise its temporal position is lost.
             if (midpoint.sourceFirstSequence < g_asyncLastDisplayedSource) {
                 g_asyncGeneratedFrames.pop_front();
+                ++g_asyncDropped;
                 continue;
             }
             break;
@@ -446,8 +458,10 @@ bool RunAsyncPresentationScheduler(IDXGISwapChain* swapChain,
         }
         g_asyncSourceFrames.pop_front();
         while (!g_asyncGeneratedFrames.empty() &&
-            g_asyncGeneratedFrames.front().sourceSecondSequence <= g_asyncLastDisplayedSource)
+            g_asyncGeneratedFrames.front().sourceSecondSequence <= g_asyncLastDisplayedSource) {
             g_asyncGeneratedFrames.pop_front();
+            ++g_asyncDropped;
+        }
     }
 
     return presentedAny;

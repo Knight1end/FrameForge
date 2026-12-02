@@ -75,7 +75,7 @@ The DLL expects `models\\rife49.onnx` beside itself. Alternatively set `FRAMEFOR
 - Backbuffer readback and upload currently use CPU memory and may be expensive. It can stall the game's render thread.
 - RIFE inference must finish within the bounded wait to be inserted. The current CPU packing / readback path may not meet 60-FPS frame budgets on every system. Quarter-resolution inference is now the default (`FRAMEFORGE_RIFE_SCALE=2` selects half-resolution detail), and the large CPU input tensor buffers are reused between inferences.
 - The legacy DISCARD path is the only insertion path enabled. The actual target application's swap effect must be checked in the log/debugger; many modern applications use flip-model swapchains and will not receive inserted frames.
-- Resize/device-loss handling, Present1, D3D12, Vulkan, HDR, and GPU-resident ONNX I/O binding are not implemented.
+- Resize/device-loss handling now invalidates the asynchronous readback ring and queued frames when the D3D11 device, dimensions, or format changes. Present1, D3D12, Vulkan, HDR, and GPU-resident ONNX I/O binding are not implemented.
 - The Windows workflow now includes the ONNX-enabled hook target in its build and assembles a separate hook package. This is build/package automation only; it does not prove that the DLL attaches safely to every application or that a particular game's swapchain is compatible. Runtime validation on an offline D3D11 DISCARD test application is still required.
 - The `fix/cuda-cudnn-preload` branch remains unchanged.
 
