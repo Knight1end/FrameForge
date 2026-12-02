@@ -15,7 +15,8 @@ FrameForge is a C++20 Windows application being developed toward real-time game 
 - F2 global hotkey toggles a small, click-through performance overlay.
 - XInput gamepads can toggle the overlay by holding LB + RB + View/Back + Menu/Start together for 650 ms; the chord is edge-triggered and must be released before it can toggle again. It is polled only while capture is active.
 - Overlay follows the selected game client area and hides when another application is foreground (Alt+Tab); its visibility is refreshed by the UI timer.
-- Capture FPS is counted only when a new Desktop Duplication frame sequence arrives, avoiding repeated-frame inflation.
+- Capture FPS is counted only when a new image-content signature arrives. A sampled 2x2 pixel grid filters repeated desktop-compositor frames, reducing false 60/100+ FPS readings when a game is capped below the desktop refresh rate.
+- RIFE telemetry separates CPU preprocessing, ONNX Runtime execution (including provider transfer/synchronization overhead), CPU reconstruction, total inference time, and frames dropped by the latest-frame-wins queue. These are pipeline timings, not end-to-end display latency.
 - Overlay includes a 60-sample graph for capture and generated FPS, plus capture-to-UI age telemetry. The age starts after the CPU preview copy completes; it is not end-to-end display latency.
 - Writes crash diagnostics to `crash.log`.
 
