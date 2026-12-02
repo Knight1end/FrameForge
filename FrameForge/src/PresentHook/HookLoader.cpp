@@ -98,7 +98,7 @@ int wmain(int argc, wchar_t** argv) {
         wchar_t* end = nullptr;
         const auto raw = _wcstoui64(argv[3], &end, 0);
         preferredWindow = reinterpret_cast<HWND>(static_cast<std::uintptr_t>(raw));
-        if (!raw || !end || *end != L'\\0' || !IsWindow(preferredWindow)) {
+        if (!raw || !end || *end != L'\0' || !IsWindow(preferredWindow)) {
             std::wcerr << L"Invalid or expired window handle. Refresh the game list and try again.\n";
             return 2;
         }
