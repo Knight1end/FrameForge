@@ -74,11 +74,13 @@ jobs:
         run: |
           $hook = Get-ChildItem .\build-onnx -Recurse -File -Filter FrameForgePresentHook.dll | Select-Object -First 1
           $loader = Get-ChildItem .\build-onnx -Recurse -File -Filter FrameForgeHookLoader.exe | Select-Object -First 1
-          if (-not $hook -or -not $loader) { throw "The ONNX-enabled DXGI hook or loader was not built." }
+          $testApp = Get-ChildItem .\build-onnx -Recurse -File -Filter FrameForgeD3D11TestApp.exe | Select-Object -First 1
+          if (-not $hook -or -not $loader -or -not $testApp) { throw "The ONNX-enabled DXGI hook, loader, or D3D11 flip test app was not built." }
           $package = Join-Path $env:RUNNER_TEMP "FrameForge-DXGI-RIFE-hook"
           New-Item -ItemType Directory -Force -Path $package,(Join-Path $package "models") | Out-Null
           Copy-Item $hook.FullName $package
           Copy-Item $loader.FullName $package
+          Copy-Item $testApp.FullName $package
           Get-ChildItem $hook.DirectoryName -File -Filter "onnxruntime*.dll" | Copy-Item -Destination $package
           Copy-Item .\FrameForge\models\rife49.onnx (Join-Path $package "models\rife49.onnx")
           Copy-Item .\FrameForge\models\RIFE-LICENSE.txt (Join-Path $package "models\RIFE-LICENSE.txt")
