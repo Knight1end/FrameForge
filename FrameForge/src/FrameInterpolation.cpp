@@ -222,7 +222,7 @@ bool FrameInterpolationEngine::Start(const std::wstring& modelPath, bool require
         {
             std::lock_guard lock(mutex_);
             pending_={}; previous_={}; latestOutput_={}; nextOutputSequence_=0; lastReadSequence_=0;
-            status_=L"RIFE 4.9 loaded. CUDA execution provider selected.";
+            status_=L"RIFE 4.9 loaded. CUDA selected; half-resolution inference enabled.";
         }
         worker_=std::thread(&FrameInterpolationEngine::Worker,this);
         return true;
@@ -298,7 +298,7 @@ void FrameInterpolationEngine::Worker() {
                 generated.sequence=++nextOutputSequence_;
                 latestOutput_=std::move(generated);
                 latestInferenceMs_=ms;
-                status_=L"RIFE interpolation active (CUDA).";
+                status_=L"RIFE interpolation active (CUDA, half resolution).";
             } else if(!error.empty()) {
                 std::lock_guard lock(mutex_); status_=error;
             }
@@ -314,19 +314,45 @@ bool FrameInterpolationEngine::RunRife(const CaptureFrame& a,const CaptureFrame&
     using clock=std::chrono::steady_clock;
     const auto started=clock::now();
     try {
+        // Experimental performance mode: run RIFE at half linear resolution.
+        // For a 1920x1080 emulator capture this reduces the model workload to
+        // 960x540 (one quarter of the pixels), then reconstructs a 1080p output.
         const int width=a.width,height=a.height;
-        const int paddedW=(width+63)&~63, paddedH=(height+63)&~63;
+        if (width<=0 || height<=0 ||
+            a.bgra.size()<static_cast<size_t>(width)*height*4 ||
+            b.bgra.size()<static_cast<size_t>(width)*height*4)
+            throw std::runtime_error("Input frame dimensions or pixel buffers are invalid.");
+
+        const int inferenceW=(width+1)/2;
+        const int inferenceH=(height+1)/2;
+        const int paddedW=(inferenceW+63)&~63;
+        const int paddedH=(inferenceH+63)&~63;
         const size_t plane=static_cast<size_t>(paddedW)*paddedH;
         std::vector<float> input0(plane*3),input1(plane*3);
-        auto pack=[&](const CaptureFrame& src,std::vector<float>& dst) {
-            for(int y=0;y<paddedH;++y) for(int x=0;x<paddedW;++x) {
-                const int sx=(std::min)(x,width-1), sy=(std::min)(y,height-1);
-                const auto* px=src.bgra.data()+(static_cast<size_t>(sy)*width+sx)*4;
-                const size_t i=static_cast<size_t>(y)*paddedW+x;
-                dst[i]=px[2]/255.0f; dst[plane+i]=px[1]/255.0f; dst[plane*2+i]=px[0]/255.0f;
+
+        // A 2x2 box filter reduces aliasing while downsampling the captured
+        // BGRA frames into the model's planar RGB float input.
+        auto packHalf=[&](const CaptureFrame& src,std::vector<float>& dst) {
+            for(int y=0;y<paddedH;++y) {
+                const int iy=(std::min)(y,inferenceH-1);
+                for(int x=0;x<paddedW;++x) {
+                    const int ix=(std::min)(x,inferenceW-1);
+                    float r=0.0f,g=0.0f,bl=0.0f;
+                    for(int oy=0;oy<2;++oy) for(int ox=0;ox<2;++ox) {
+                        const int sx=(std::min)(ix*2+ox,width-1);
+                        const int sy=(std::min)(iy*2+oy,height-1);
+                        const auto* px=src.bgra.data()+(static_cast<size_t>(sy)*width+sx)*4;
+                        r+=px[2]; g+=px[1]; bl+=px[0];
+                    }
+                    const size_t i=static_cast<size_t>(y)*paddedW+x;
+                    dst[i]=(r*0.25f)/255.0f;
+                    dst[plane+i]=(g*0.25f)/255.0f;
+                    dst[plane*2+i]=(bl*0.25f)/255.0f;
+                }
             }
         };
-        pack(a,input0); pack(b,input1);
+        packHalf(a,input0); packHalf(b,input1);
+
         const std::array<int64_t,4> imageShape{1,3,paddedH,paddedW};
         const std::array<int64_t,1> timeShape{1};
         float timestep=0.5f;
@@ -343,19 +369,43 @@ bool FrameInterpolationEngine::RunRife(const CaptureFrame& a,const CaptureFrame&
         auto info=result[0].GetTensorTypeAndShapeInfo();
         auto shape=info.GetShape();
         if(shape.size()!=4 || shape[0]!=1 || shape[1]!=3 ||
-           shape[2]<height || shape[3]<width)
+           shape[2]<inferenceH || shape[3]<inferenceW)
             throw std::runtime_error("RIFE returned an unexpected output tensor shape.");
+
         const float* data=result[0].GetTensorData<float>();
         const size_t outPlane=static_cast<size_t>(shape[2])*shape[3];
         out.width=width; out.height=height;
         out.bgra.resize(static_cast<size_t>(width)*height*4);
-        for(int y=0;y<height;++y) for(int x=0;x<width;++x) {
-            const size_t i=static_cast<size_t>(y)*shape[3]+x;
-            auto* px=out.bgra.data()+(static_cast<size_t>(y)*width+x)*4;
-            px[0]=static_cast<uint8_t>(std::clamp(data[outPlane*2+i],0.0f,1.0f)*255.0f+0.5f);
-            px[1]=static_cast<uint8_t>(std::clamp(data[outPlane+i],0.0f,1.0f)*255.0f+0.5f);
-            px[2]=static_cast<uint8_t>(std::clamp(data[i],0.0f,1.0f)*255.0f+0.5f);
-            px[3]=255;
+
+        // Bilinearly upscale the generated midpoint back to the captured
+        // window's original dimensions so the preview/presenter sees 1080p.
+        auto sample=[&](int channel,float fx,float fy) {
+            fx=std::clamp(fx,0.0f,static_cast<float>(inferenceW-1));
+            fy=std::clamp(fy,0.0f,static_cast<float>(inferenceH-1));
+            const int x0=static_cast<int>(fx), y0=static_cast<int>(fy);
+            const int x1=(std::min)(x0+1,inferenceW-1);
+            const int y1=(std::min)(y0+1,inferenceH-1);
+            const float tx=fx-x0, ty=fy-y0;
+            const size_t base=static_cast<size_t>(channel)*outPlane;
+            const float p00=data[base+static_cast<size_t>(y0)*shape[3]+x0];
+            const float p10=data[base+static_cast<size_t>(y0)*shape[3]+x1];
+            const float p01=data[base+static_cast<size_t>(y1)*shape[3]+x0];
+            const float p11=data[base+static_cast<size_t>(y1)*shape[3]+x1];
+            const float top=p00+(p10-p00)*tx;
+            const float bottom=p01+(p11-p01)*tx;
+            return top+(bottom-top)*ty;
+        };
+
+        for(int y=0;y<height;++y) {
+            const float fy=((static_cast<float>(y)+0.5f)*inferenceH/height)-0.5f;
+            for(int x=0;x<width;++x) {
+                const float fx=((static_cast<float>(x)+0.5f)*inferenceW/width)-0.5f;
+                auto* px=out.bgra.data()+(static_cast<size_t>(y)*width+x)*4;
+                px[0]=static_cast<uint8_t>(std::clamp(sample(2,fx,fy),0.0f,1.0f)*255.0f+0.5f);
+                px[1]=static_cast<uint8_t>(std::clamp(sample(1,fx,fy),0.0f,1.0f)*255.0f+0.5f);
+                px[2]=static_cast<uint8_t>(std::clamp(sample(0,fx,fy),0.0f,1.0f)*255.0f+0.5f);
+                px[3]=255;
+            }
         }
         elapsedMs=std::chrono::duration<float,std::milli>(clock::now()-started).count();
         return true;

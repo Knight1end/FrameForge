@@ -153,7 +153,8 @@ void StartCapture() {
     } else {
         SetStatus(L"Capture active; AI interpolation unavailable: " + aiError);
     }
-    SetTimer(g_main, TIMER_CAPTURE, 33, nullptr);
+    // Poll capture at approximately 60 Hz so the UI does not throttle RIFE input to 30 Hz.
+    SetTimer(g_main, TIMER_CAPTURE, 16, nullptr);
 }
 
 // XInput shortcut: hold LB + RB + View/Back + Menu/Start for 650 ms.
@@ -420,11 +421,11 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT message, WPARAM wParam, LPARAM lPara
         const std::wstring generatedValue = (g_running && g_aiReady) ? std::to_wstring(static_cast<int>(g_generatedFps + 0.5f)) : L"--";
         const std::wstring ageValue = g_running ? std::to_wstring(static_cast<int>(g_captureAgeMs + 0.5f)) : L"--";
         const std::wstring inferenceValue = (g_running && g_aiReady) ? std::to_wstring(static_cast<int>(g_inferenceMs + 0.5f)) : L"--";
-        DrawMetric(backBuffer, 492, L"CAPTURE FPS", captureValue, L"FPS", RGB(103, 190, 255));
+        DrawMetric(backBuffer, 492, L"DESKTOP FPS*", captureValue, L"FPS", RGB(103, 190, 255));
         DrawMetric(backBuffer, 636, L"RIFE OUTPUT", generatedValue, L"FPS", RGB(104, 220, 166));
         DrawMetric(backBuffer, 780, L"CAPTURE AGE", ageValue, L"ms", RGB(237, 190, 105));
         DrawMetric(backBuffer, 924, L"INFERENCE", inferenceValue, L"ms", RGB(192, 160, 255));
-        DrawUiText(backBuffer, g_running ? L"CAPTURE ACTIVE" : L"CAPTURE STOPPED",
+        DrawUiText(backBuffer, g_running ? L"CAPTURE ACTIVE  |  *Desktop updates, not game FPS" : L"CAPTURE STOPPED",
             28, 650, 18, g_running ? RGB(104, 220, 166) : RGB(145, 157, 176), FW_SEMIBOLD, 8);
 
         BitBlt(dc, client.left, client.top,
