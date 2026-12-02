@@ -1,4 +1,3 @@
-#define FRAMEFORGE_PRESENT_HOOK_EXPORTS
 #include "FrameForgePresentHook.h"
 
 #include "../Capture.h"
