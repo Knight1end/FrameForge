@@ -2,6 +2,10 @@
 #include <windows.h>
 #include <tlhelp32.h>
 #include <algorithm>
+#include <psapi.h>
+#include <cwctype>
+
+#pragma comment(lib, "psapi.lib")
 
 std::wstring GetProcessName(DWORD processId) {
     HANDLE snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
@@ -21,6 +25,37 @@ std::wstring GetProcessName(DWORD processId) {
     }
     CloseHandle(snapshot);
     return result;
+}
+
+std::wstring DetectGraphicsRuntime(DWORD processId) {
+    HANDLE process = OpenProcess(PROCESS_QUERY_INFORMATION | PROCESS_VM_READ, FALSE, processId);
+    if (!process) return L"Runtime access denied";
+
+    HMODULE modules[1024]{};
+    DWORD needed = 0;
+    std::vector<std::wstring> names;
+    if (EnumProcessModulesEx(process, modules, sizeof(modules), &needed, LIST_MODULES_64BIT)) {
+        const size_t count = (std::min)(static_cast<size_t>(needed / sizeof(HMODULE)), std::size(modules));
+        for (size_t i = 0; i < count; ++i) {
+            wchar_t path[MAX_PATH]{};
+            if (!GetModuleBaseNameW(process, modules[i], path, ARRAYSIZE(path))) continue;
+            std::wstring name(path);
+            std::transform(name.begin(), name.end(), name.begin(), towlower);
+            names.push_back(std::move(name));
+        }
+    }
+    CloseHandle(process);
+
+    auto has = [&](const wchar_t* module) {
+        return std::find(names.begin(), names.end(), module) != names.end();
+    };
+    // These are loaded runtime modules, not proof of which API owns the active
+    // swapchain. Vulkan is reported first because some launchers also load DXGI.
+    if (has(L"vulkan-1.dll")) return L"Vulkan runtime loaded";
+    if (has(L"d3d12.dll")) return L"D3D12 runtime loaded";
+    if (has(L"d3d11.dll")) return L"D3D11 runtime loaded";
+    if (has(L"opengl32.dll")) return L"OpenGL runtime loaded";
+    return L"Graphics API unknown";
 }
 
 static BOOL CALLBACK EnumWindowProc(HWND hwnd, LPARAM parameter) {
@@ -47,7 +82,7 @@ static BOOL CALLBACK EnumWindowProc(HWND hwnd, LPARAM parameter) {
     if (processName == L"Unknown process")
         return TRUE;
 
-    windows->push_back({ hwnd, title, processName });
+    windows->push_back({ hwnd, title, processName, DetectGraphicsRuntime(processId) });
     return TRUE;
 }
 
