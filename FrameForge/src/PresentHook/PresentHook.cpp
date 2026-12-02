@@ -667,6 +667,7 @@ void WINAPI FrameForgeUninstallPresentHook() {
     g_loggedUnsupported = false;
     g_lastFrameWidth = g_lastFrameHeight = 0;
     if (g_staging) { g_staging->Release(); g_staging = nullptr; }
+    ResetAsyncReadbackRing();
 
     if (!restored) {
         // Leave the original function pointer alive. The hook is now pass-through
