@@ -135,6 +135,142 @@ bool EnsureStagingTexture(ID3D11Device* device, const D3D11_TEXTURE2D_DESC& sour
     return true;
 }
 
+struct AsyncReadbackSlot {
+    ID3D11Texture2D* staging = nullptr;
+    bool pending = false;
+    std::uint64_t sequence = 0;
+    std::uint64_t timestampNs = 0;
+};
+constexpr size_t kAsyncReadbackSlots = 3;
+AsyncReadbackSlot g_asyncSlots[kAsyncReadbackSlots]{};
+ID3D11Device* g_asyncDevice = nullptr;
+UINT g_asyncWidth = 0, g_asyncHeight = 0;
+DXGI_FORMAT g_asyncFormat = DXGI_FORMAT_UNKNOWN;
+std::uint64_t g_asyncSequence = 0;
+std::uint64_t g_asyncDropped = 0;
+
+void ResetAsyncReadbackRing() {
+    for (auto& slot : g_asyncSlots) {
+        if (slot.staging) slot.staging->Release();
+        slot = {};
+    }
+    if (g_asyncDevice) g_asyncDevice->Release();
+    g_asyncDevice = nullptr;
+    g_asyncWidth = g_asyncHeight = 0;
+    g_asyncFormat = DXGI_FORMAT_UNKNOWN;
+}
+
+bool EnsureAsyncReadbackRing(ID3D11Device* device, const D3D11_TEXTURE2D_DESC& source) {
+    if (g_asyncDevice) {
+        if (g_asyncDevice != device || g_asyncWidth != source.Width ||
+            g_asyncHeight != source.Height || g_asyncFormat != source.Format)
+            ResetAsyncReadbackRing();
+    }
+    if (!g_asyncDevice) {
+        g_asyncDevice = device;
+        g_asyncDevice->AddRef();
+        g_asyncWidth = source.Width;
+        g_asyncHeight = source.Height;
+        g_asyncFormat = source.Format;
+    }
+    for (auto& slot : g_asyncSlots) {
+        if (slot.staging) continue;
+        D3D11_TEXTURE2D_DESC desc = source;
+        desc.Usage = D3D11_USAGE_STAGING;
+        desc.BindFlags = 0;
+        desc.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
+        desc.MiscFlags = 0;
+        desc.MipLevels = 1;
+        desc.ArraySize = 1;
+        desc.SampleDesc.Count = 1;
+        desc.SampleDesc.Quality = 0;
+        if (FAILED(device->CreateTexture2D(&desc, nullptr, &slot.staging))) {
+            ResetAsyncReadbackRing();
+            return false;
+        }
+    }
+    return true;
+}
+
+// Poll a previously submitted GPU copy without waiting for it. If the GPU has
+// not completed the transfer, leave the slot queued and return immediately.
+bool PollAsyncReadback(ID3D11DeviceContext* context, CaptureFrame& frame) {
+    AsyncReadbackSlot* oldest = nullptr;
+    for (auto& slot : g_asyncSlots) {
+        if (slot.pending && (!oldest || slot.sequence < oldest->sequence))
+            oldest = &slot;
+    }
+    if (!oldest) return false;
+
+    D3D11_MAPPED_SUBRESOURCE mapped{};
+    const HRESULT hr = context->Map(oldest->staging, 0, D3D11_MAP_READ,
+        D3D11_MAP_FLAG_DO_NOT_WAIT, &mapped);
+    if (hr == DXGI_ERROR_WAS_STILL_DRAWING) return false;
+    if (FAILED(hr)) {
+        oldest->pending = false;
+        ++g_asyncDropped;
+        return false;
+    }
+
+    frame.width = static_cast<int>(g_asyncWidth);
+    frame.height = static_cast<int>(g_asyncHeight);
+    frame.sequence = oldest->sequence;
+    frame.captureTimestampNs = oldest->timestampNs;
+    frame.bgra.resize(static_cast<size_t>(frame.width) * frame.height * 4);
+    const size_t rowBytes = static_cast<size_t>(frame.width) * 4;
+    for (int y = 0; y < frame.height; ++y) {
+        const auto* src = static_cast<const std::uint8_t*>(mapped.pData) +
+            static_cast<size_t>(y) * mapped.RowPitch;
+        auto* dst = frame.bgra.data() + static_cast<size_t>(y) * rowBytes;
+        memcpy(dst, src, rowBytes);
+    }
+    context->Unmap(oldest->staging, 0);
+    oldest->pending = false;
+    return true;
+}
+
+bool EnqueueAsyncReadback(IDXGISwapChain* swapChain, ID3D11Device* device,
+    ID3D11DeviceContext* context) {
+    ID3D11Texture2D* backBuffer = nullptr;
+    if (FAILED(swapChain->GetBuffer(0, __uuidof(ID3D11Texture2D),
+        reinterpret_cast<void**>(&backBuffer))) || !backBuffer)
+        return false;
+    D3D11_TEXTURE2D_DESC desc{};
+    backBuffer->GetDesc(&desc);
+    if (desc.Format != DXGI_FORMAT_B8G8R8A8_UNORM ||
+        desc.SampleDesc.Count != 1 || !desc.Width || !desc.Height ||
+        desc.Width > 2560 || desc.Height > 1440 ||
+        !EnsureAsyncReadbackRing(device, desc)) {
+        backBuffer->Release();
+        return false;
+    }
+
+    AsyncReadbackSlot* freeSlot = nullptr;
+    for (auto& slot : g_asyncSlots) {
+        if (!slot.pending) { freeSlot = &slot; break; }
+    }
+    if (!freeSlot) {
+        ++g_asyncDropped;
+        backBuffer->Release();
+        return false;
+    }
+
+    context->CopyResource(freeSlot->staging, backBuffer);
+    freeSlot->sequence = ++g_asyncSequence;
+    freeSlot->timestampNs = static_cast<std::uint64_t>(
+        std::chrono::duration_cast<std::chrono::nanoseconds>(
+            std::chrono::steady_clock::now().time_since_epoch()).count());
+    freeSlot->pending = true;
+    backBuffer->Release();
+    return true;
+}
+
+bool AsyncCaptureEnabled() {
+    wchar_t value[8]{};
+    const DWORD n = GetEnvironmentVariableW(L"FRAMEFORGE_ASYNC_CAPTURE", value, ARRAYSIZE(value));
+    return n == 1 && value[0] == L'1';
+}
+
 bool ReadBackBuffer(IDXGISwapChain* swapChain, ID3D11Device* device,
                     ID3D11DeviceContext* context, CaptureFrame& frame) {
     ID3D11Texture2D* backBuffer = nullptr;
@@ -328,6 +464,23 @@ HRESULT STDMETHODCALLTYPE HookPresent(IDXGISwapChain* swapChain, UINT syncInterv
             if (context) {
                 CaptureFrame currentFrame;
                 const auto captureStarted = std::chrono::steady_clock::now();
+                if (AsyncCaptureEnabled()) {
+                    // Experimental asynchronous mode: enqueue a GPU copy, poll
+                    // an older staging slot with DO_NOT_WAIT, and never stall
+                    // Present for a CPU readback. Presentation insertion stays
+                    // disabled in this mode until the delayed scheduler is active.
+                    const bool enqueued = EnqueueAsyncReadback(swapChain, device, context);
+                    const bool captured = PollAsyncReadback(context, currentFrame);
+                    g_lastCaptureMs.store(std::chrono::duration<float, std::milli>(
+                        std::chrono::steady_clock::now() - captureStarted).count(), std::memory_order_relaxed);
+                    if (captured) {
+                        g_rife->Submit(currentFrame);
+                    }
+                    context->Release();
+                    device->Release();
+                    if (!enqueued && !captured) ++g_asyncDropped;
+                    return g_originalPresent(swapChain, syncInterval, flags);
+                }
                 const bool captured = ReadBackBuffer(swapChain, device, context, currentFrame);
                 g_lastCaptureMs.store(std::chrono::duration<float, std::milli>(
                     std::chrono::steady_clock::now() - captureStarted).count(), std::memory_order_relaxed);
