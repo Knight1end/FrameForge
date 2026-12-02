@@ -42,8 +42,7 @@ void ConfigureCudaDllSearchPath() {
     n = GetEnvironmentVariableW(L"CUDNN_ROOT", value, static_cast<DWORD>(std::size(value)));
     if (n && n < std::size(value)) {
         const std::filesystem::path root(value);
-        for (const auto& candidate : { root, root / L"bin", root / L"bin\\x64",
-                root / L"bin\\13.5\\x64", root / L"bin\\12.9\\x64" }) {
+        for (const auto& candidate : { root, root / L"bin\\13.5\\x64" }) {
             if (std::filesystem::exists(candidate / L"cudnn64_9.dll"))
                 AddRuntimeDllDirectory(candidate.wstring());
         }
@@ -58,8 +57,7 @@ void ConfigureCudaDllSearchPath() {
     for (const auto& version : std::filesystem::directory_iterator(cudnnRoot, ec)) {
         if (ec || !version.is_directory(ec)) continue;
         const auto bin = version.path() / L"bin";
-        for (const auto& candidate : { bin / L"13.5\\x64", bin / L"12.9\\x64",
-                bin / L"x64", bin }) {
+        for (const auto& candidate : { bin / L"13.5\\x64" }) {
             if (std::filesystem::exists(candidate / L"cudnn64_9.dll"))
                 AddRuntimeDllDirectory(candidate.wstring());
         }
@@ -113,8 +111,7 @@ void PreloadCudaAndCudnnDlls() {
     if (n && n < std::size(value)) {
         const std::filesystem::path root(value);
         cudnnDirectories.insert(cudnnDirectories.end(), {
-            root, root / L"bin", root / L"bin\\x64",
-            root / L"bin\\13.5\\x64", root / L"bin\\12.9\\x64"
+            root, root / L"bin\\13.5\\x64"
         });
     }
 
@@ -128,7 +125,7 @@ void PreloadCudaAndCudnnDlls() {
                 if (ec || !version.is_directory(ec)) continue;
                 const auto bin = version.path() / L"bin";
                 cudnnDirectories.insert(cudnnDirectories.end(), {
-                    bin / L"13.5\\x64", bin / L"12.9\\x64", bin / L"x64", bin
+                    bin / L"13.5\\x64"
                 });
             }
         }
@@ -291,7 +288,7 @@ void FrameInterpolationEngine::Worker() {
             pending_={};
         }
         if(!previous_.bgra.empty() && previous_.width==current.width &&
-           previous_.height==current.height && current.sequence>previous_.sequence+0) {
+           previous_.height==current.height && current.sequence>previous_.sequence) {
             CaptureFrame generated;
             float ms=0.0f;
             std::wstring error;
