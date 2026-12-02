@@ -306,11 +306,11 @@ void AttachSelectedGame() {
     }
 
     const GameWindow& selectedGame = g_windows[static_cast<size_t>(selected)];
-    if (selectedGame.graphicsRuntime.find(L"Vulkan") != std::wstring::npos) {
+    if (selectedGame.graphicsRuntime == L"Vulkan runtime loaded") {
         SetStatus(L"Vulkan runtime detected. DXGI/D3D11 hook is not compatible; Vulkan frame insertion is not enabled yet.");
         return;
     }
-    if (selectedGame.graphicsRuntime.find(L"D3D12") != std::wstring::npos) {
+    if (selectedGame.graphicsRuntime == L"D3D12 runtime loaded") {
         SetStatus(L"D3D12 runtime detected. The current DXGI/D3D11 RIFE hook cannot insert frames into this renderer.");
         return;
     }
