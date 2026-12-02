@@ -594,27 +594,24 @@ HRESULT STDMETHODCALLTYPE HookPresent(IDXGISwapChain* swapChain, UINT syncInterv
                         g_asyncSourceFrames.push_back(currentFrame);
                         g_rife->Submit(currentFrame);
                     }
-                    HRESULT scheduledResult = S_OK;
-                    const bool presentedScheduled = RunAsyncPresentationScheduler(
-                        swapChain, context, scheduledResult);
                     context->Release();
                     device->Release();
                     if (!enqueued) {
-                        // Never swallow a game's Present when a readback cannot
-                        // be queued (ring full, unsupported resource, allocation
-                        // failure). Display the current game frame immediately,
-                        // then discard delayed work so no older midpoint can be
-                        // shown after this newer source frame.
+                        // Do not run the delayed scheduler here: it rewrites
+                        // the backbuffer and would overwrite this uncaptured
+                        // current game frame. Present it untouched, then flush
+                        // older delayed work so nothing can appear out of order.
                         g_asyncSourceFrames.clear();
                         g_asyncGeneratedFrames.clear();
                         g_asyncLastDisplayedSource = frameSequence;
                         ++g_asyncDropped;
                         return g_originalPresent(swapChain, syncInterval, flags);
                     }
+                    HRESULT scheduledResult = S_OK;
+                    RunAsyncPresentationScheduler(swapChain, context, scheduledResult);
                     // Successfully queued source frames are held until their
                     // exact RIFE midpoint is ready. This deliberately trades
                     // presentation latency for ordered frame insertion.
-                    (void)presentedScheduled;
                     return scheduledResult;
                 }
                 const bool captured = ReadBackBuffer(swapChain, device, context, currentFrame);
