@@ -62,5 +62,6 @@ private:
     float latestInferenceMs_ = 0.0f;
     FrameInterpolationMetrics latestMetrics_{};
     std::uint64_t droppedPendingFrames_ = 0;
+    int adaptiveScale_ = 4;
     std::wstring status_;
 };
