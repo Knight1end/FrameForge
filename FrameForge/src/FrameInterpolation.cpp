@@ -272,6 +272,21 @@ bool FrameInterpolationEngine::GetLatestFrame(CaptureFrame& frame,float& inferen
     return true;
 }
 
+bool FrameInterpolationEngine::WaitForLatestFrame(CaptureFrame& frame,float& inferenceMs,
+                                                    std::chrono::milliseconds timeout) {
+    std::unique_lock lock(mutex_);
+    const bool ready = cv_.wait_for(lock, timeout, [&] {
+        return !running_ || (!latestOutput_.bgra.empty() &&
+            latestOutput_.sequence != lastReadSequence_);
+    });
+    if (!ready || latestOutput_.bgra.empty() ||
+        latestOutput_.sequence == lastReadSequence_) return false;
+    frame = latestOutput_;
+    inferenceMs = latestInferenceMs_;
+    lastReadSequence_ = latestOutput_.sequence;
+    return true;
+}
+
 std::wstring FrameInterpolationEngine::GetStatus() {
     std::lock_guard lock(mutex_);
     return status_;
@@ -296,9 +311,11 @@ void FrameInterpolationEngine::Worker() {
             if(RunRife(previous_,current,generated,ms,error)) {
                 std::lock_guard lock(mutex_);
                 generated.sequence=++nextOutputSequence_;
+                generated.captureTimestampNs=current.captureTimestampNs;
                 latestOutput_=std::move(generated);
                 latestInferenceMs_=ms;
                 status_=L"RIFE interpolation active (CUDA, half resolution).";
+                cv_.notify_all();
             } else if(!error.empty()) {
                 std::lock_guard lock(mutex_); status_=error;
             }
