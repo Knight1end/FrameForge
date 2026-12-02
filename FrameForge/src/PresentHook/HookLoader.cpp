@@ -143,8 +143,19 @@ int wmain(int argc, wchar_t** argv) {
     HANDLE process = OpenProcess(PROCESS_CREATE_THREAD | PROCESS_QUERY_INFORMATION |
         PROCESS_VM_OPERATION | PROCESS_VM_WRITE | PROCESS_VM_READ, FALSE, pid);
     if (!process) {
-        std::wcerr << L"Could not open target process. Run FrameForge at the same privilege level as the target.\n";
+        std::wcerr << L"Could not open target process. Run FrameForge at the same privilege level as the target. Win32 error: "
+            << GetLastError() << L"\n";
         return 1;
+    }
+
+    BOOL targetWow64 = FALSE;
+    BOOL loaderWow64 = FALSE;
+    if (IsWow64Process(process, &targetWow64) && IsWow64Process(GetCurrentProcess(), &loaderWow64)) {
+        if (targetWow64 != loaderWow64) {
+            std::wcerr << L"Architecture mismatch: FrameForgeHookLoader and the selected game must both be x64 or both be x86.\n";
+            CloseHandle(process);
+            return 1;
+        }
     }
 
     const std::wstring processName = GetProcessName(pid);
