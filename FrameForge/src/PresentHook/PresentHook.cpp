@@ -91,9 +91,11 @@ void WritePresentRate(std::uint64_t count, double seconds) {
     g_asyncCompleted = 0;
     g_asyncDropped = 0;
     const double generatedFps = seconds > 0.0 ? static_cast<double>(inserted) / seconds : 0.0;
-    const int chars = swprintf_s(line, L"Game Presents: %llu | game FPS: %.2f | RIFE generated: %llu | generated FPS: %.2f | capture/readback: %.2f ms | wait: %.2f ms | inference: %.2f ms\r\n",
+    const int chars = swprintf_s(line, L"Game Presents: %llu | game FPS: %.2f | RIFE generated: %llu | generated FPS: %.2f | capture/readback: %.2f ms | wait: %.2f ms | inference: %.2f ms | async readbacks: %llu | async drops: %llu\r\n",
         static_cast<unsigned long long>(count), fps,
-        static_cast<unsigned long long>(inserted), generatedFps, captureMs, waitMs, inferenceMs,\n        static_cast<unsigned long long>(asyncCompleted), static_cast<unsigned long long>(asyncDropped));
+        static_cast<unsigned long long>(inserted), generatedFps, captureMs, waitMs, inferenceMs,
+        static_cast<unsigned long long>(asyncCompleted),
+        static_cast<unsigned long long>(asyncDropped));
     if (chars > 0) {
         DWORD written = 0;
         WriteFile(file, line, static_cast<DWORD>(chars * sizeof(wchar_t)), &written, nullptr);
