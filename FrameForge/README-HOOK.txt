@@ -21,18 +21,17 @@ Flip-model swapchains, D3D12, Vulkan, OpenGL, HDR, exclusive fullscreen, and Pre
 ## Install
 
 1. Start an offline single-player test application.
-2. Find its PID in Task Manager.
-3. Open an elevated or non-elevated Command Prompt at this extracted package folder, matching the target application's privilege level.
-4. Run `Install-FrameForge-Hook.bat`, enter the PID, select the target window if prompted, and type `OFFLINE` to confirm. Alternatively, run the loader command below:
+2. Open the main FrameForge app and press **Refresh**.
+3. Select the game window from **Detected Windows**.
+4. Click **Attach in-game RIFE**. FrameForge passes the selected window handle to the loader; the loader resolves the owning process and PID automatically.
+5. Confirm by typing `OFFLINE` in the loader console.
 
-```cmd
-FrameForgeHookLoader.exe install <PID> "%CD%\FrameForgePresentHook.dll"
-```
+No manual PID lookup or PID entry is required. The standalone `Install-FrameForge-Hook.bat` fallback also enumerates visible application windows and lets you select the target by name.
 
-The loader reports whether the hook installation succeeded. RIFE initialization errors and frame-generation counters are written to:
+The loader reports whether DLL loading and hook installation succeeded. RIFE initialization errors and frame-generation counters are written to:
 
 ```text
-%TEMP%\FrameForge-Present-<PID>.log
+%TEMP%\\FrameForge-Present-<PID>.log
 ```
 
 The log distinguishes game Present rate from successfully inserted RIFE midpoint count/rate and reports the most recent capture/readback, wait, and inference durations. These are diagnostic timings, not end-to-end display latency.
