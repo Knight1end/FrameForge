@@ -22,6 +22,27 @@ target_compile_features(FrameForge PRIVATE cxx_std_20)
 target_compile_definitions(FrameForge PRIVATE UNICODE _UNICODE WIN32_LEAN_AND_MEAN NOMINMAX WINVER=0x0A00 _WIN32_WINNT=0x0A00)
 target_link_libraries(FrameForge PRIVATE user32 gdi32 dwmapi d3d11 dxgi xinput9_1_0)
 
+# Experimental in-process DXGI Present observer and isolated smoke test.
+# This does not inject into other processes or modify the main FrameForge app.
+add_library(FrameForgePresentHook SHARED src/PresentHook.cpp src/PresentHook.h)
+target_compile_features(FrameForgePresentHook PRIVATE cxx_std_20)
+target_compile_definitions(FrameForgePresentHook PRIVATE
+    FRAMEFORGE_PRESENT_HOOK_EXPORTS UNICODE _UNICODE WIN32_LEAN_AND_MEAN NOMINMAX
+    WINVER=0x0A00 _WIN32_WINNT=0x0A00)
+target_link_libraries(FrameForgePresentHook PRIVATE dxgi)
+
+add_executable(FrameForgePresentHookTest src/PresentHookTest.cpp)
+target_compile_features(FrameForgePresentHookTest PRIVATE cxx_std_20)
+target_compile_definitions(FrameForgePresentHookTest PRIVATE
+    UNICODE _UNICODE WIN32_LEAN_AND_MEAN NOMINMAX
+    WINVER=0x0A00 _WIN32_WINNT=0x0A00)
+target_link_libraries(FrameForgePresentHookTest PRIVATE
+    FrameForgePresentHook d3d11 dxgi user32)
+
+enable_testing()
+add_test(NAME FrameForgePresentHookSmokeTest COMMAND FrameForgePresentHookTest)
+
+
 # Optional native ONNX Runtime CUDA integration. Setup-AI.ps1 downloads the
 # official GPU package; builds without it remain capture-only and say so clearly.
 set(FRAMEFORGE_ORT_ROOT "$ENV{ORT_ROOT}" CACHE PATH "ONNX Runtime GPU package root")
