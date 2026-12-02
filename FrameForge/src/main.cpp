@@ -100,7 +100,7 @@ void RefreshWindows() {
     g_windows = FindGameWindows();
 
     for (const auto& item : g_windows) {
-        std::wstring row = item.title + L"   [" + item.process + L"]";
+        std::wstring row = item.title + L"   [" + item.process + L"]   {" + item.graphicsRuntime + L"}";
         SendMessageW(g_list, LB_ADDSTRING, 0, reinterpret_cast<LPARAM>(row.c_str()));
     }
 
@@ -305,7 +305,16 @@ void AttachSelectedGame() {
         return;
     }
 
-    const HWND target = g_windows[static_cast<size_t>(selected)].handle;
+    const GameWindow& selectedGame = g_windows[static_cast<size_t>(selected)];
+    if (selectedGame.graphicsRuntime.find(L"Vulkan") != std::wstring::npos) {
+        SetStatus(L"Vulkan runtime detected. DXGI/D3D11 hook is not compatible; Vulkan frame insertion is not enabled yet.");
+        return;
+    }
+    if (selectedGame.graphicsRuntime.find(L"D3D12") != std::wstring::npos) {
+        SetStatus(L"D3D12 runtime detected. The current DXGI/D3D11 RIFE hook cannot insert frames into this renderer.");
+        return;
+    }
+    const HWND target = selectedGame.handle;
     if (!IsWindow(target)) {
         SetStatus(L"Selected window is no longer valid. Press Refresh and select it again.");
         return;
@@ -367,7 +376,7 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT message, WPARAM wParam, LPARAM lPara
         };
 
         make(L"STATIC", L"FRAMEFORGE", SS_LEFT, 24, 18, 360, 34, 0);
-        make(L"STATIC", L"Window capture + RIFE AI interpolation  |  DirectX 11", SS_LEFT,
+        make(L"STATIC", L"Window capture + RIFE AI interpolation  |  D3D11 hook + runtime detection", SS_LEFT,
              24, 52, 420, 22, 0);
         make(L"STATIC", L"GAME SOURCE  /  DETECTED WINDOWS", SS_LEFT, 24, 92, 420, 22, 0);
         g_list = make(L"LISTBOX", L"", LBS_NOTIFY | WS_VSCROLL | WS_BORDER,
