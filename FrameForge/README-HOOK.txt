@@ -39,6 +39,16 @@ The loader reports whether the hook installation succeeded. RIFE initialization 
 
 The log distinguishes game Present rate from successfully inserted RIFE midpoint count/rate and reports the most recent capture/readback, wait, and inference durations. These are diagnostic timings, not end-to-end display latency.
 
+## Experimental nonblocking capture mode
+
+To benchmark asynchronous GPU readback without blocking Present for a CPU Map, set this environment variable in the target process before loading the hook:
+
+```cmd
+set FRAMEFORGE_ASYNC_CAPTURE=1
+```
+
+This mode uses a three-slot D3D11 staging ring, polls completed copies with `D3D11_MAP_FLAG_DO_NOT_WAIT`, submits completed frames to the RIFE worker, and drops a new capture rather than waiting when all slots are occupied. It deliberately does **not** insert generated frames: the delayed output must not be shown out of temporal order. The log reports completed asynchronous readbacks and ring drops. Unset the variable to use the older synchronous experimental insertion path.
+
 ## Remove
 
 While the target process is still running:
@@ -51,6 +61,6 @@ The hook is disabled and the Present slot is restored where possible. The DLL re
 
 ## Important performance limitation
 
-The current prototype copies the game's backbuffer to CPU memory, converts frames to CPU float tensors, runs ONNX Runtime CUDA inference, converts the result back to CPU BGRA, and uploads it to the backbuffer. This readback/upload path can stall the render thread and is not a low-latency production design. The render-thread wait defaults to 6 ms and can be changed with `FRAMEFORGE_RIFE_WAIT_MS` (0-12 ms). Larger values are clamped to 12 ms to avoid multi-frame stalls. If RIFE cannot finish for the exact source-frame pair within the wait, that midpoint is dropped.
+The synchronous insertion prototype copies the game's backbuffer to CPU memory, converts frames to CPU float tensors, runs ONNX Runtime CUDA inference, converts the result back to CPU BGRA, and uploads it to the backbuffer. This readback/upload path can stall the render thread and is not a low-latency production design. The optional async capture ring removes the blocking CPU Map from capture, but it does not yet solve GPU-resident preprocessing/inference, ordered delayed presentation, or final display latency. The render-thread wait defaults to 6 ms and can be changed with `FRAMEFORGE_RIFE_WAIT_MS` (0-12 ms). Larger values are clamped to 12 ms to avoid multi-frame stalls. If RIFE cannot finish for the exact source-frame pair within the wait, that midpoint is dropped.
 
 This package and its CI build establish compilation and packaging, not proof of compatibility with a particular game or proof of real-time performance on a particular GPU. Validate only with an offline test application and inspect the log. Do not interpret game FPS plus inserted frames as a guaranteed smooth or latency-free experience.
