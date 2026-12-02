@@ -62,6 +62,13 @@ int main() {
         nullptr, 0, levels, ARRAYSIZE(levels), D3D11_SDK_VERSION, &swapDesc,
         &swapChain, &device, &selectedLevel, &context);
     if (FAILED(hr)) {
+        // CI runners may not expose a physical GPU; retry with Microsoft's WARP
+        // software rasterizer so the COM/Present interception test stays portable.
+        hr = D3D11CreateDeviceAndSwapChain(nullptr, D3D_DRIVER_TYPE_WARP,
+            nullptr, 0, levels, ARRAYSIZE(levels), D3D11_SDK_VERSION, &swapDesc,
+            &swapChain, &device, &selectedLevel, &context);
+    }
+    if (FAILED(hr)) {
         std::printf("FAIL: D3D11CreateDeviceAndSwapChain (0x%08lX)\n",
             static_cast<unsigned long>(hr));
         DestroyWindow(window);
