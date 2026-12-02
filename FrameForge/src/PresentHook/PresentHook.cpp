@@ -9,6 +9,7 @@
 #include <atomic>
 #include <chrono>
 #include <cstdint>
+#include <cstring>
 #include <filesystem>
 #include <mutex>
 #include <string>
@@ -191,7 +192,6 @@ bool TryInsertRifeFrame(IDXGISwapChain* swapChain, const DXGI_SWAP_CHAIN_DESC& s
         swapDesc.SampleDesc.Count != 1 || syncInterval > 1 || flags != 0)
         return false;
 
-    g_rife.Submit(currentFrame);
     CaptureFrame generated;
     float inferenceMs = 0.0f;
     if (!g_rife.GetLatestFrame(generated, inferenceMs)) return false;
@@ -237,6 +237,13 @@ HRESULT STDMETHODCALLTYPE HookPresent(IDXGISwapChain* swapChain, UINT syncInterv
             WritePresentRate(count, seconds);
             g_windowStart = now;
         }
+
+        // Only read back frames for the currently supported legacy D3D11 path.
+        // Flip-model swapchains remain telemetry-only until buffer rotation is validated.
+        if (swapDesc.SwapEffect != DXGI_SWAP_EFFECT_DISCARD ||
+            swapDesc.BufferDesc.Format != DXGI_FORMAT_B8G8R8A8_UNORM ||
+            swapDesc.SampleDesc.Count != 1)
+            return g_originalPresent(swapChain, syncInterval, flags);
 
         ID3D11Device* device = nullptr;
         if (SUCCEEDED(swapChain->GetDevice(__uuidof(ID3D11Device),
