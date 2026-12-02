@@ -355,6 +355,7 @@ void FrameInterpolationEngine::Submit(const CaptureFrame& frame) {
     {
         std::lock_guard lock(mutex_);
         // Latest-frame-wins queue: drop stale work rather than accumulating latency.
+        if (!pending_.bgra.empty()) ++droppedPendingFrames_;
         pending_=frame;
     }
     // Both the inference worker and presentation thread wait on this condition
@@ -391,6 +392,13 @@ std::wstring FrameInterpolationEngine::GetStatus() {
     return status_;
 }
 
+FrameInterpolationMetrics FrameInterpolationEngine::GetMetrics() {
+    std::lock_guard lock(mutex_);
+    FrameInterpolationMetrics metrics = latestMetrics_;
+    metrics.droppedPendingFrames = droppedPendingFrames_;
+    return metrics;
+}
+
 void FrameInterpolationEngine::Worker() {
     while(running_) {
         CaptureFrame current;
@@ -405,15 +413,19 @@ void FrameInterpolationEngine::Worker() {
            previous_.height==current.height && current.sequence>previous_.sequence) {
             CaptureFrame generated;
             float ms=0.0f;
+            FrameInterpolationMetrics metrics{};
             std::wstring error;
 #ifdef FRAMEFORGE_WITH_ONNXRUNTIME
-            if(RunRife(previous_,current,generated,ms,error)) {
+            if(RunRife(previous_,current,generated,ms,metrics,error)) {
                 std::lock_guard lock(mutex_);
                 generated.sequence=++nextOutputSequence_;
                 generated.captureTimestampNs=current.captureTimestampNs;
                 latestOutput_=std::move(generated);
                 latestInferenceMs_=ms;
-                status_=L"RIFE interpolation active (CUDA, performance resolution).";
+                metrics.totalMs = ms;
+                metrics.droppedPendingFrames = droppedPendingFrames_;
+                latestMetrics_ = metrics;
+                status_=L"RIFE interpolation active; stage timings available.";
                 cv_.notify_all();
             } else if(!error.empty()) {
                 std::lock_guard lock(mutex_); status_=error;
@@ -426,7 +438,8 @@ void FrameInterpolationEngine::Worker() {
 
 #ifdef FRAMEFORGE_WITH_ONNXRUNTIME
 bool FrameInterpolationEngine::RunRife(const CaptureFrame& a,const CaptureFrame& b,
-                                        CaptureFrame& out,float& elapsedMs,std::wstring& error) {
+                                        CaptureFrame& out,float& elapsedMs,
+                                        FrameInterpolationMetrics& metrics,std::wstring& error) {
     using clock=std::chrono::steady_clock;
     const auto started=clock::now();
     try {
@@ -483,6 +496,9 @@ bool FrameInterpolationEngine::RunRife(const CaptureFrame& a,const CaptureFrame&
             });
         };
         packScaled(a,input0); packScaled(b,input1);
+        const auto preprocessFinished = clock::now();
+        metrics.preprocessMs = std::chrono::duration<float,std::milli>(
+            preprocessFinished - started).count();
 
         const std::array<int64_t,4> imageShape{1,3,paddedH,paddedW};
         const std::array<int64_t,1> timeShape{1};
@@ -496,7 +512,11 @@ bool FrameInterpolationEngine::RunRife(const CaptureFrame& a,const CaptureFrame&
         Ort::AllocatorWithDefaultOptions allocator;
         auto outName=session_->GetOutputNameAllocated(0,allocator);
         const char* outputs[]={outName.get()};
+        const auto ortStarted = clock::now();
         auto result=session_->Run(Ort::RunOptions{nullptr},names,inputs.data(),inputs.size(),outputs,1);
+        const auto ortFinished = clock::now();
+        metrics.ortRunMs = std::chrono::duration<float,std::milli>(
+            ortFinished - ortStarted).count();
         auto info=result[0].GetTensorTypeAndShapeInfo();
         auto shape=info.GetShape();
         if(shape.size()!=4 || shape[0]!=1 || shape[1]!=3 ||
@@ -508,6 +528,7 @@ bool FrameInterpolationEngine::RunRife(const CaptureFrame& a,const CaptureFrame&
         out.width=width; out.height=height;
         out.bgra.resize(static_cast<size_t>(width)*height*4);
 
+        const auto reconstructStarted = clock::now();
         // Bilinearly upscale the generated midpoint back to the captured
         // window's original dimensions so the preview/presenter sees 1080p.
         auto sample=[&](int channel,float fx,float fy) {
@@ -540,7 +561,11 @@ bool FrameInterpolationEngine::RunRife(const CaptureFrame& a,const CaptureFrame&
                 px[3]=255;
             }
         });
-        elapsedMs=std::chrono::duration<float,std::milli>(clock::now()-started).count();
+        const auto finished = clock::now();
+        metrics.reconstructMs = std::chrono::duration<float,std::milli>(
+            finished - reconstructStarted).count();
+        elapsedMs=std::chrono::duration<float,std::milli>(finished-started).count();
+        metrics.totalMs = elapsedMs;
         return true;
     } catch(const Ort::Exception& e) {
         const std::string m=e.what(); error=L"Inference failed: "+std::wstring(m.begin(),m.end());
