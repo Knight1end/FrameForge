@@ -13,7 +13,7 @@ This branch adds an in-process DXGI hook DLL and a bounded RIFE frame-insertion 
 - Waits a bounded time for the midpoint belonging to the current second source frame.
 - When that exact midpoint is ready, temporarily writes it to the backbuffer and calls the original Present, restores the game's current frame, then calls the original Present again. This preserves display order: previous source frame, RIFE midpoint, current source frame.
 - Late midpoints are discarded instead of being shown out of order.
-- Logs game Present rate, number of inserted RIFE frames, and last inference duration to `%TEMP%\\FrameForge-Present-<PID>.log`.
+- Logs game Present rate separately from successful RIFE midpoint count/rate, plus latest CPU capture/readback time, bounded wait time, and inference duration to `%TEMP%\\FrameForge-Present-<PID>.log`.
 - Does not patch game logic or input handling, but the bounded wait and CPU readback can stall the render thread and reduce responsiveness.
 
 ## Compatibility gate
@@ -70,5 +70,17 @@ The DLL expects `models\\rife49.onnx` beside itself. Alternatively set `FRAMEFOR
 - RIFE inference must finish within the bounded wait to be inserted. The current CPU packing / readback path may not meet 60-FPS frame budgets on every system.
 - The legacy DISCARD path is the only insertion path enabled. The actual target application's swap effect must be checked in the log/debugger; many modern applications use flip-model swapchains and will not receive inserted frames.
 - Resize/device-loss handling, Present1, D3D12, Vulkan, HDR, and GPU-resident ONNX I/O binding are not implemented.
-- No Windows build or runtime test has been performed yet. Do not assume it compiles or works until built and tested locally.
+- The Windows workflow now includes the ONNX-enabled hook target in its build and assembles a separate hook package. This is build/package automation only; it does not prove that the DLL attaches safely to every application or that a particular game's swapchain is compatible. Runtime validation on an offline D3D11 DISCARD test application is still required.
 - The `fix/cuda-cudnn-preload` branch remains unchanged.
+
+
+## Performance instrumentation added on the RIFE performance branch
+
+The once-per-second log reports these as separate values:
+- `game FPS`: original game Present calls per measurement interval.
+- `generated FPS`: successfully inserted midpoint frames per measurement interval (not the sum of game and generated FPS).
+- `capture/readback`: most recent CPU staging copy/map/copy duration.
+- `wait`: time spent waiting for the matching RIFE result on the Present thread.
+- `inference`: ONNX Runtime RIFE duration for the most recently inserted result.
+
+These timings help identify bottlenecks but do not measure scan-out, input latency, or end-to-end display latency. The current CPU readback and upload architecture remains a known bottleneck; GPU-resident preprocessing/inference interop and a properly buffered presentation scheduler are still required before describing this as a low-latency frame-generation system.
