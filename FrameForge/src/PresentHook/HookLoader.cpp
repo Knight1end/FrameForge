@@ -20,7 +20,7 @@ struct WindowChoice {
 };
 
 std::wstring GetProcessName(DWORD pid) {
-    HANDLE process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_VM_READ, FALSE, pid);
+    HANDLE process = OpenProcess(PROCESS_QUERY_INFORMATION | PROCESS_VM_READ, FALSE, pid);
     if (!process) return L"unknown";
     wchar_t path[MAX_PATH]{};
     const DWORD length = GetModuleFileNameExW(process, nullptr, path, ARRAYSIZE(path));
@@ -67,8 +67,10 @@ std::vector<WindowChoice> EnumerateVisibleWindows() {
         wchar_t title[512]{};
         if (!GetWindowTextW(hwnd, title, ARRAYSIZE(title)) || !title[0])
             return TRUE;
+        const std::wstring processName = GetProcessName(pid);
+        if (processName == L"unknown") return TRUE;
         auto* list = reinterpret_cast<std::vector<WindowChoice>*>(parameter);
-        list->push_back({hwnd, pid, title, GetProcessName(pid)});
+        list->push_back({hwnd, pid, title, processName});
         return TRUE;
     }, reinterpret_cast<LPARAM>(&choices));
     return choices;
