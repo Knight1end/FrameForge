@@ -56,6 +56,7 @@ jobs:
           $package = Join-Path $env:RUNNER_TEMP "FrameForge-0.4.0-Windows-x64"
           New-Item -ItemType Directory -Force -Path $package,(Join-Path $package "models") | Out-Null
           Copy-Item .\build-onnx\Release\FrameForge.exe $package
+          Copy-Item .\build-onnx\Release\FrameForgeInferenceSmokeTest.exe $package
           Copy-Item .\build-onnx\Release\onnxruntime*.dll $package
           Copy-Item .\build-onnx\Release\models\rife49.onnx (Join-Path $package "models\rife49.onnx")
           Copy-Item .\FrameForge\models\RIFE-LICENSE.txt (Join-Path $package "models\RIFE-LICENSE.txt")
