@@ -21,7 +21,19 @@ The DLL exports:
 - `FrameForgeInstallPresentHook(HWND targetWindow)`
 - `FrameForgeUninstallPresentHook()`
 
-The DLL must be loaded into the target application's own process by a documented plugin/module-loading mechanism. Do not use this prototype with anti-cheat-protected or multiplayer games. The existing `fix/cuda-cudnn-preload` branch is not changed.
+The companion `FrameForgeHookLoader.exe` performs an explicit remote `LoadLibrary` into the selected process, then calls the exported install function. It lists visible windows for the PID and requires the operator to type `OFFLINE` before installing. It also refuses several common anti-cheat process-name patterns. This is deliberately visible and non-stealthy; do not use it with anti-cheat-protected or multiplayer games.
+
+Example from the build output directory (replace PID and paths):
+```cmd
+FrameForgeHookLoader.exe install 1234 "C:\\full\\path\\FrameForgePresentHook.dll"
+```
+
+The once-per-second log appears at `%TEMP%\\FrameForge-Present-1234.log`. To remove the hook while the target is still running:
+```cmd
+FrameForgeHookLoader.exe uninstall 1234 "C:\\full\\path\\FrameForgePresentHook.dll"
+```
+
+The existing `fix/cuda-cudnn-preload` branch is not changed.
 
 ## Known limitations
 
