@@ -157,7 +157,9 @@ int wmain(int argc, wchar_t** argv) {
 
     std::vector<WindowChoice> windows;
     if (preferredWindow && IsWindow(preferredWindow)) {
-        wchar_t title[512]{};\n        GetWindowTextW(preferredWindow, title, ARRAYSIZE(title));\n        windows.push_back({preferredWindow, pid, title[0] ? title : L"Selected application window", processName});
+        wchar_t title[512]{};
+        GetWindowTextW(preferredWindow, title, ARRAYSIZE(title));
+        windows.push_back({preferredWindow, pid, title[0] ? title : L"Selected application window", processName});
     } else {
         struct EnumContext { DWORD pid; std::vector<WindowChoice>* choices; } context{pid, &windows};
         EnumWindows([](HWND hwnd, LPARAM parameter) -> BOOL {
