@@ -403,14 +403,18 @@ bool RunAsyncPresentationScheduler(IDXGISwapChain* swapChain,
             g_asyncLastDisplayedSource = midpoint.sourceFirstSequence;
         }
         if (!presentFrame(midpoint, true)) break;
+        // Once a midpoint has actually reached Present, never retry it even if
+        // presenting its following source frame fails. The source frame will be
+        // released by the bounded fallback on a later Present.
+        const std::uint64_t completedSecondSequence = midpoint.sourceSecondSequence;
+        g_asyncGeneratedFrames.pop_front();
         if (!presentFrame(*second, false)) break;
-        g_asyncLastDisplayedSource = midpoint.sourceSecondSequence;
+        g_asyncLastDisplayedSource = completedSecondSequence;
 
         // Keep the second source frame as the anchor for the next pair.
         while (!g_asyncSourceFrames.empty() &&
             g_asyncSourceFrames.front().sequence < g_asyncLastDisplayedSource)
             g_asyncSourceFrames.pop_front();
-        g_asyncGeneratedFrames.pop_front();
     }
 
     // Bounded-latency fallback: if inference is behind by more than six source
