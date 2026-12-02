@@ -27,6 +27,12 @@ Frame insertion is enabled only when all of these are true:
 
 Flip-model swapchains (`FLIP_DISCARD` / `FLIP_SEQUENTIAL`), D3D12, Vulkan, OpenGL, `Present1`, HDR formats, multisampling, and other paths remain telemetry-only / normal presentation. They are not modified by the RIFE insertion path.
 
+## Runtime detection
+
+The FrameForge game-window picker inspects the selected process's loaded modules and labels detected Vulkan, D3D12, D3D11, or OpenGL runtime DLLs. This is a compatibility hint only: a process can load more than one graphics runtime, and module presence does not prove which API owns the active swapchain. The picker deliberately blocks attempts to attach the current D3D11 hook when a Vulkan or D3D12 runtime is detected, rather than inviting a known-incompatible injection attempt.
+
+**Vulkan status:** runtime detection only. There is no Vulkan loader layer, Vulkan swapchain capture, or Vulkan RIFE frame insertion in this branch yet. Do not interpret the Vulkan label as Vulkan frame-generation support.
+
 ## Build
 
 Configure and build the normal FrameForge project. With the ONNX Runtime GPU SDK and RIFE model installed, CMake also produces:
