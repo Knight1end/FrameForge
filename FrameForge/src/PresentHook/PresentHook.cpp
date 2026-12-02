@@ -192,11 +192,26 @@ bool TryInsertRifeFrame(IDXGISwapChain* swapChain, const DXGI_SWAP_CHAIN_DESC& s
         swapDesc.SampleDesc.Count != 1 || syncInterval > 1 || flags != 0)
         return false;
 
+    // Wait only a bounded time on the render thread. A midpoint is inserted
+    // before the exact second source frame it belongs to; stale midpoints are
+    // discarded rather than displayed out of order on a later game frame.
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(25);
     CaptureFrame generated;
     float inferenceMs = 0.0f;
-    if (!g_rife.GetLatestFrame(generated, inferenceMs)) return false;
-    if (generated.width != currentFrame.width || generated.height != currentFrame.height)
-        return false;
+    bool matchingOutput = false;
+    while (std::chrono::steady_clock::now() < deadline) {
+        const auto remaining = std::chrono::duration_cast<std::chrono::milliseconds>(
+            deadline - std::chrono::steady_clock::now());
+        if (!g_rife.WaitForLatestFrame(generated, inferenceMs, remaining)) break;
+        if (generated.captureTimestampNs == currentFrame.captureTimestampNs) {
+            matchingOutput = true;
+            break;
+        }
+        // A late result for an earlier pair is consumed and dropped. Continue
+        // waiting briefly for the current pair, if the worker has reached it.
+    }
+    if (!matchingOutput || generated.width != currentFrame.width ||
+        generated.height != currentFrame.height) return false;
 
     if (!WriteFrameToBackBuffer(swapChain, context, generated)) return false;
 
