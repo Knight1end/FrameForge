@@ -342,6 +342,12 @@ void CaptureSession::Run(HWND targetWindow) {
                         latestGpuSequence_ = 0;
                     }
                 }
+            } else {
+                // Do not leave an older GPU texture visible when this frame's
+                // CPU-readable copy failed; consumers must never pair mismatched frames.
+                std::lock_guard lock(frameMutex_);
+                SafeRelease(latestGpuFrame_);
+                latestGpuSequence_ = 0;
             }
             SafeRelease(gpuCrop);
         } else {
