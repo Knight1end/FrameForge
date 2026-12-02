@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <chrono>
 #include <filesystem>
+#include <functional>
 #include <initializer_list>
 #include <array>
 #include <stdexcept>
@@ -12,29 +13,99 @@
 #include <windows.h>
 
 namespace {
+class PersistentRowPool {
+public:
+    PersistentRowPool() {
+        const unsigned int reported = std::thread::hardware_concurrency();
+        const unsigned int total = (std::min)(reported == 0 ? 4u : reported, 8u);
+        // The calling inference thread is also a worker; keep at most seven
+        // background threads alive for the lifetime of the process.
+        for (unsigned int i = 1; i < total; ++i)
+            workers_.emplace_back([this] { WorkerLoop(); });
+    }
+
+    ~PersistentRowPool() {
+        {
+            std::lock_guard lock(mutex_);
+            stopping_ = true;
+        }
+        workCv_.notify_all();
+        for (auto& worker : workers_)
+            if (worker.joinable()) worker.join();
+    }
+
+    template <typename Function>
+    void Run(int rowCount, Function&& function) {
+        if (rowCount <= 0) return;
+        if (workers_.empty()) {
+            for (int row = 0; row < rowCount; ++row) function(row);
+            return;
+        }
+
+        {
+            std::lock_guard lock(mutex_);
+            function_ = std::forward<Function>(function);
+            rowCount_ = rowCount;
+            nextRow_.store(0, std::memory_order_relaxed);
+            remainingWorkers_ = workers_.size();
+            ++generation_;
+        }
+        workCv_.notify_all();
+
+        // The inference thread participates instead of sitting idle.
+        ProcessRows();
+        std::unique_lock lock(mutex_);
+        doneCv_.wait(lock, [this] { return remainingWorkers_ == 0; });
+        function_ = {};
+    }
+
+private:
+    void ProcessRows() {
+        for (;;) {
+            const int row = nextRow_.fetch_add(1, std::memory_order_relaxed);
+            if (row >= rowCount_) break;
+            function_(row);
+        }
+    }
+
+    void WorkerLoop() {
+        std::uint64_t seenGeneration = 0;
+        for (;;) {
+            {
+                std::unique_lock lock(mutex_);
+                workCv_.wait(lock, [this, &seenGeneration] {
+                    return stopping_ || generation_ != seenGeneration;
+                });
+                if (stopping_) return;
+                seenGeneration = generation_;
+            }
+
+            ProcessRows();
+
+            {
+                std::lock_guard lock(mutex_);
+                if (--remainingWorkers_ == 0)
+                    doneCv_.notify_one();
+            }
+        }
+    }
+
+    std::vector<std::thread> workers_;
+    std::mutex mutex_;
+    std::condition_variable workCv_;
+    std::condition_variable doneCv_;
+    std::function<void(int)> function_;
+    std::atomic<int> nextRow_{0};
+    int rowCount_ = 0;
+    size_t remainingWorkers_ = 0;
+    std::uint64_t generation_ = 0;
+    bool stopping_ = false;
+};
+
 template <typename Function>
 void ParallelRows(int rowCount, Function&& function) {
-    if (rowCount <= 0) return;
-    const unsigned int reported = std::thread::hardware_concurrency();
-    const int workers = (std::min)(rowCount, static_cast<int>(
-        reported == 0 ? 4u : (std::min)(reported, 8u)));
-    if (workers <= 1) {
-        for (int row = 0; row < rowCount; ++row) function(row);
-        return;
-    }
-    std::vector<std::thread> threads;
-    threads.reserve(static_cast<size_t>(workers - 1));
-    for (int worker = 1; worker < workers; ++worker) {
-        const int first = rowCount * worker / workers;
-        const int last = rowCount * (worker + 1) / workers;
-        threads.emplace_back([first, last, &function] {
-            for (int row = first; row < last; ++row) function(row);
-        });
-    }
-    const int first = 0;
-    const int last = rowCount / workers;
-    for (int row = first; row < last; ++row) function(row);
-    for (auto& thread : threads) thread.join();
+    static PersistentRowPool pool;
+    pool.Run(rowCount, std::forward<Function>(function));
 }
 
 // ONNX Runtime loads CUDA/cuDNN DLLs lazily when the first convolution runs.
