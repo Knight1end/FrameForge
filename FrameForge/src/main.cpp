@@ -523,7 +523,7 @@ HICON CreateFrameForgeIcon() {
     SelectObject(memory, old);
     HDC maskDc = CreateCompatibleDC(screen);
     HGDIOBJ oldMask = SelectObject(maskDc, mask);
-    PatBlt(maskDc, 0, 0, size, size, WHITENESS);
+    PatBlt(maskDc, 0, 0, size, size, BLACKNESS);
     SelectObject(maskDc, oldMask);
     DeleteDC(maskDc);
     ICONINFO info{};
