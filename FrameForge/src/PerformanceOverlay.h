@@ -2,6 +2,7 @@
 #include <windows.h>
 #include <array>
 #include <cstddef>
+#include <chrono>
 
 class PerformanceOverlay {
 public:
@@ -28,4 +29,5 @@ private:
     std::array<float, 60> captureHistory_{};
     std::array<float, 60> generatedHistory_{};
     std::size_t historyIndex_ = 0;
+    std::chrono::steady_clock::time_point lastHistorySample_{};
 };
