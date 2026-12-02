@@ -2,6 +2,7 @@
 #include <windows.h>
 #include <tlhelp32.h>
 #include <algorithm>
+#include <iterator>
 #include <psapi.h>
 #include <cwctype>
 
