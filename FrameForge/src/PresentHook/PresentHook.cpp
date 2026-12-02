@@ -33,6 +33,8 @@ std::atomic<bool> g_installed{false};
 std::atomic<std::uint64_t> g_presentCount{0};
 std::atomic<std::uint64_t> g_insertedCount{0};
 std::atomic<float> g_lastInferenceMs{0.0f};
+std::atomic<float> g_lastCaptureMs{0.0f};
+std::atomic<float> g_lastWaitMs{0.0f};
 std::chrono::steady_clock::time_point g_windowStart{};
 std::mutex g_presentMutex;
 ID3D11Texture2D* g_staging = nullptr;
@@ -80,9 +82,12 @@ void WritePresentRate(std::uint64_t count, double seconds) {
     const double fps = seconds > 0.0 ? static_cast<double>(count) / seconds : 0.0;
     const auto inserted = g_insertedCount.exchange(0, std::memory_order_relaxed);
     const float inferenceMs = g_lastInferenceMs.load(std::memory_order_relaxed);
-    const int chars = swprintf_s(line, L"Game Presents: %llu | rate: %.2f/s | RIFE inserted: %llu | last inference: %.1f ms\r\n",
+    const float captureMs = g_lastCaptureMs.load(std::memory_order_relaxed);
+    const float waitMs = g_lastWaitMs.load(std::memory_order_relaxed);
+    const double generatedFps = seconds > 0.0 ? static_cast<double>(inserted) / seconds : 0.0;
+    const int chars = swprintf_s(line, L"Game Presents: %llu | game FPS: %.2f | RIFE generated: %llu | generated FPS: %.2f | capture/readback: %.2f ms | wait: %.2f ms | inference: %.2f ms\r\n",
         static_cast<unsigned long long>(count), fps,
-        static_cast<unsigned long long>(inserted), inferenceMs);
+        static_cast<unsigned long long>(inserted), generatedFps, captureMs, waitMs, inferenceMs);
     if (chars > 0) {
         DWORD written = 0;
         WriteFile(file, line, static_cast<DWORD>(chars * sizeof(wchar_t)), &written, nullptr);
@@ -225,7 +230,8 @@ bool TryInsertRifeFrame(IDXGISwapChain* swapChain, const DXGI_SWAP_CHAIN_DESC& s
         const unsigned long configured = wcstoul(waitValue, nullptr, 10);
         waitMs = static_cast<DWORD>((std::min)(configured, 250UL));
     }
-    const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(waitMs);
+    const auto waitStarted = std::chrono::steady_clock::now();
+    const auto deadline = waitStarted + std::chrono::milliseconds(waitMs);
     CaptureFrame generated;
     float inferenceMs = 0.0f;
     bool matchingOutput = false;
@@ -240,6 +246,8 @@ bool TryInsertRifeFrame(IDXGISwapChain* swapChain, const DXGI_SWAP_CHAIN_DESC& s
         // A late result for an earlier pair is consumed and dropped. Continue
         // waiting briefly for the current pair, if the worker has reached it.
     }
+    g_lastWaitMs.store(std::chrono::duration<float, std::milli>(
+        std::chrono::steady_clock::now() - waitStarted).count(), std::memory_order_relaxed);
     if (!matchingOutput || generated.width != currentFrame.width ||
         generated.height != currentFrame.height) return false;
 
@@ -315,7 +323,11 @@ HRESULT STDMETHODCALLTYPE HookPresent(IDXGISwapChain* swapChain, UINT syncInterv
             device->GetImmediateContext(&context);
             if (context) {
                 CaptureFrame currentFrame;
-                if (ReadBackBuffer(swapChain, device, context, currentFrame)) {
+                const auto captureStarted = std::chrono::steady_clock::now();
+                const bool captured = ReadBackBuffer(swapChain, device, context, currentFrame);
+                g_lastCaptureMs.store(std::chrono::duration<float, std::milli>(
+                    std::chrono::steady_clock::now() - captureStarted).count(), std::memory_order_relaxed);
+                if (captured) {
                     bool inserted = false;
                     HRESULT insertionResult = S_OK;
 #ifdef FRAMEFORGE_WITH_ONNXRUNTIME
