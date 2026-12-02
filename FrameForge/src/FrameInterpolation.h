@@ -35,6 +35,9 @@ private:
                  CaptureFrame& output, float& elapsedMs, std::wstring& error);
     std::unique_ptr<Ort::Session> session_;
     std::unique_ptr<Ort::Env> env_;
+    // Reused by the single inference worker to avoid allocating large NCHW tensors every frame.
+    std::vector<float> input0Scratch_;
+    std::vector<float> input1Scratch_;
 #endif
     std::atomic<bool> running_{false};
     std::atomic<bool> ready_{false};
