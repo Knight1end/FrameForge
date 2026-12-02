@@ -36,6 +36,9 @@ UINT g_stagingHeight = 0;
 DXGI_FORMAT g_stagingFormat = DXGI_FORMAT_UNKNOWN;
 FrameInterpolationEngine g_rife;
 bool g_rifeStarted = false;
+bool g_haveRifePair = false;
+int g_lastFrameWidth = 0;
+int g_lastFrameHeight = 0;
 std::uint64_t g_captureSequence = 0;
 std::wstring g_rifeStatus;
 
@@ -260,8 +263,10 @@ HRESULT STDMETHODCALLTYPE HookPresent(IDXGISwapChain* swapChain, UINT syncInterv
         // Flip-model swapchains remain telemetry-only until buffer rotation is validated.
         if (swapDesc.SwapEffect != DXGI_SWAP_EFFECT_DISCARD ||
             swapDesc.BufferDesc.Format != DXGI_FORMAT_B8G8R8A8_UNORM ||
-            swapDesc.SampleDesc.Count != 1)
+            swapDesc.SampleDesc.Count != 1) {
+            g_haveRifePair = false;
             return g_originalPresent(swapChain, syncInterval, flags);
+        }
 
         ID3D11Device* device = nullptr;
         if (SUCCEEDED(swapChain->GetDevice(__uuidof(ID3D11Device),
@@ -271,16 +276,21 @@ HRESULT STDMETHODCALLTYPE HookPresent(IDXGISwapChain* swapChain, UINT syncInterv
             if (context) {
                 CaptureFrame currentFrame;
                 if (ReadBackBuffer(swapChain, device, context, currentFrame)) {
-#ifdef FRAMEFORGE_WITH_ONNXRUNTIME
-                    if (g_rifeStarted) g_rife.Submit(currentFrame);
-#endif
-                    // Latest-frame-wins: queue the current game frame for inference,
-                    // then consume a midpoint produced from an earlier consecutive pair.
                     bool inserted = false;
 #ifdef FRAMEFORGE_WITH_ONNXRUNTIME
                     if (g_rifeStarted) {
-                        inserted = TryInsertRifeFrame(swapChain, swapDesc, device,
-                            context, currentFrame, syncInterval, flags);
+                        if (currentFrame.width != g_lastFrameWidth ||
+                            currentFrame.height != g_lastFrameHeight) {
+                            g_haveRifePair = false;
+                            g_lastFrameWidth = currentFrame.width;
+                            g_lastFrameHeight = currentFrame.height;
+                        }
+                        g_rife.Submit(currentFrame);
+                        if (g_haveRifePair) {
+                            inserted = TryInsertRifeFrame(swapChain, swapDesc, device,
+                                context, currentFrame, syncInterval, flags);
+                        }
+                        g_haveRifePair = true;
                     }
 #endif
                     context->Release();
@@ -419,6 +429,8 @@ void WINAPI FrameForgeUninstallPresentHook() {
     }
 
     if (g_rifeStarted) { g_rife.Stop(); g_rifeStarted = false; }
+    g_haveRifePair = false;
+    g_lastFrameWidth = g_lastFrameHeight = 0;
     if (g_staging) { g_staging->Release(); g_staging = nullptr; }
     g_presentSlot = nullptr;
     g_originalPresent = nullptr;
