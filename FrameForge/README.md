@@ -31,6 +31,34 @@ This is an experimental inference-preview milestone, not a finished in-game fram
 - This is not yet a game-FPS multiplier: generated frames are **not inserted into the game's swapchain or displayed by the game**. The app still has no supported game presentation path.
 - If built without ONNX Runtime or if the CUDA provider/model is unavailable, the app remains capture-only and reports why. It does not silently count duplicate frames or claim generated FPS.
 
+## Experimental DXGI in-process presentation prototype
+
+This branch adds an isolated DirectX 11 / DXGI `IDXGISwapChain::Present` interception prototype. It is intentionally separate from the main FrameForge executable and is not enabled by default.
+
+Current prototype scope:
+- Builds `FrameForgePresentHook.dll`, which can observe `Present` calls on a swap chain in the same process.
+- Uses a per-swap-chain shadow vtable and restores the original vtable on explicit uninstall.
+- Builds `FrameForgePresentHookTest.exe`, a small standalone D3D11 program that creates its own swap chain, installs the observer, presents 120 test frames, and verifies the observed count.
+- Adds a CTest smoke test so the interception can be checked independently of the capture/AI application.
+- Does not inject into another process, patch another process, bypass anti-cheat, or attach to protected multiplayer games.
+- Does not yet copy RIFE output into a game's back buffer, schedule a generated frame between two game presents, or increase a game's displayed FPS.
+
+### Build and test the isolated prototype
+
+From the `FrameForge` source folder in an x64 Developer Command Prompt:
+
+```bat
+cmake -S . -B build -A x64
+cmake --build build --config Release --target FrameForgePresentHookTest
+ctest --test-dir build -C Release --output-on-failure -R FrameForgePresentHookSmokeTest
+```
+
+The test creates and hooks its own D3D11 swap chain. A passing result verifies only that the in-process Present observer is called and can be uninstalled. It is not proof of compatibility with third-party games.
+
+### Safety and current limitations
+
+The host must stop its render/present thread before calling `FrameForgeUninstallPresentHook()`; this prototype deliberately keeps installation and removal explicit. It currently observes Present only. A later stage must safely preserve the game's original back buffer, upload an interpolated frame, present it with correct frame pacing, and then present the current game frame. That work must be tested first in a purpose-built test application and then only in explicitly supported offline single-player titles. No anti-cheat bypass or stealth loading mechanism is part of this project.
+
 ## Inference dependency decision: no TensorRT requirement
 
 TensorRT is no longer a required dependency. The selected NVIDIA path is **ONNX Runtime CUDA Execution Provider**, which uses CUDA and cuDNN without requiring the TensorRT SDK or its gated download approval.
