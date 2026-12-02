@@ -83,6 +83,8 @@ void WritePresentRate(std::uint64_t count, double seconds) {
     const float inferenceMs = g_lastInferenceMs.load(std::memory_order_relaxed);
     const float captureMs = g_lastCaptureMs.load(std::memory_order_relaxed);
     const float waitMs = g_lastWaitMs.load(std::memory_order_relaxed);
+    const auto asyncCompleted = g_asyncCompleted;
+    const auto asyncDropped = g_asyncDropped;
     const double generatedFps = seconds > 0.0 ? static_cast<double>(inserted) / seconds : 0.0;
     const int chars = swprintf_s(line, L"Game Presents: %llu | game FPS: %.2f | RIFE generated: %llu | generated FPS: %.2f | capture/readback: %.2f ms | wait: %.2f ms | inference: %.2f ms\r\n",
         static_cast<unsigned long long>(count), fps,
@@ -148,6 +150,7 @@ UINT g_asyncWidth = 0, g_asyncHeight = 0;
 DXGI_FORMAT g_asyncFormat = DXGI_FORMAT_UNKNOWN;
 std::uint64_t g_asyncSequence = 0;
 std::uint64_t g_asyncDropped = 0;
+std::uint64_t g_asyncCompleted = 0;
 
 void ResetAsyncReadbackRing() {
     for (auto& slot : g_asyncSlots) {
@@ -226,6 +229,7 @@ bool PollAsyncReadback(ID3D11DeviceContext* context, CaptureFrame& frame) {
     }
     context->Unmap(oldest->staging, 0);
     oldest->pending = false;
+    ++g_asyncCompleted;
     return true;
 }
 
