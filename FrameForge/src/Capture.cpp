@@ -27,6 +27,25 @@ void SetThreadError(std::mutex& mutex, std::wstring& target, const wchar_t* mess
 std::uint8_t To8Bit(std::uint32_t value, std::uint32_t maxValue) {
     return static_cast<std::uint8_t>((value * 255u + maxValue / 2u) / maxValue);
 }
+
+// Desktop Duplication can report compositor refreshes that repeat the same
+// game image (for example a 30 FPS game on a 60 Hz desktop). Hash a 2x2 pixel
+// grid so duplicate images do not inflate capture FPS or waste RIFE inference.
+std::uint64_t HashFrameGrid(const std::vector<std::uint8_t>& bgra, int width, int height) {
+    std::uint64_t hash = 1469598103934665603ull;
+    for (int y = 0; y < height; y += 2) {
+        const auto* row = bgra.data() + static_cast<size_t>(y) * width * 4;
+        for (int x = 0; x < width; x += 2) {
+            const std::uint32_t pixel =
+                static_cast<std::uint32_t>(row[x * 4 + 0]) |
+                (static_cast<std::uint32_t>(row[x * 4 + 1]) << 8) |
+                (static_cast<std::uint32_t>(row[x * 4 + 2]) << 16);
+            hash ^= pixel;
+            hash *= 1099511628211ull;
+        }
+    }
+    return hash;
+}
 }
 
 CaptureSession::~CaptureSession() {
@@ -110,6 +129,8 @@ void CaptureSession::Run(HWND targetWindow) {
     ID3D11Device* device = nullptr;
     ID3D11DeviceContext* context = nullptr;
     ID3D11Texture2D* staging = nullptr;
+    std::uint64_t lastContentHash = 0;
+    bool haveContentHash = false;
 
     auto fail = [&](const wchar_t* message) {
         SetThreadError(errorMutex_, error_, message);
@@ -326,7 +347,11 @@ void CaptureSession::Run(HWND targetWindow) {
                     }
                 }
                 context->Unmap(staging, 0);
-                {
+                const std::uint64_t contentHash =
+                    HashFrameGrid(frame.bgra, frame.width, frame.height);
+                if (!haveContentHash || contentHash != lastContentHash) {
+                    lastContentHash = contentHash;
+                    haveContentHash = true;
                     std::lock_guard lock(frameMutex_);
                     frame.sequence = ++nextSequence_;
                     frame.captureTimestampNs = static_cast<std::uint64_t>(
