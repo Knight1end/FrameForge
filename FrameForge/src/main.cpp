@@ -41,6 +41,7 @@ float g_captureFps = 0.0f;
 float g_captureAgeMs = 0.0f;
 float g_generatedFps = 0.0f;
 float g_inferenceMs = 0.0f;
+FrameInterpolationMetrics g_rifeMetrics{};
 bool g_aiReady = false;
 
 UINT SelectedCaptureInterval() {
@@ -267,7 +268,15 @@ void PaintPreview(HDC dc) {
         : std::wstring(L"  |  RIFE midpoint  |  ") + std::to_wstring(g_inferenceMs) + L" ms inference";
     const std::wstring size = std::to_wstring(previewFrame.width) + L" x " +
         std::to_wstring(previewFrame.height) + previewMode;
-    DrawUiText(dc, size.c_str(), 500, 584, 20, RGB(151, 163, 181), FW_NORMAL, 8);
+    DrawUiText(dc, size.c_str(), 500, 582, 17, RGB(151, 163, 181), FW_NORMAL, 8);
+    if (g_aiReady) {
+        const std::wstring stages =
+            L"PREP " + std::to_wstring(static_cast<int>(g_rifeMetrics.preprocessMs + 0.5f)) +
+            L" ms  |  ORT RUN " + std::to_wstring(static_cast<int>(g_rifeMetrics.ortRunMs + 0.5f)) +
+            L" ms  |  REBUILD " + std::to_wstring(static_cast<int>(g_rifeMetrics.reconstructMs + 0.5f)) +
+            L" ms  |  QUEUE DROPS " + std::to_wstring(g_rifeMetrics.droppedPendingFrames);
+        DrawUiText(dc, stages.c_str(), 500, 599, 15, RGB(115, 190, 205), FW_NORMAL, 7);
+    }
 }
 
 LRESULT CALLBACK WindowProc(HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam) {
@@ -371,6 +380,8 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT message, WPARAM wParam, LPARAM lPara
                 g_inferenceMs = inferenceMs;
                 InvalidateRect(hwnd, nullptr, FALSE);
             }
+            if (g_aiReady)
+                g_rifeMetrics = g_interpolator.GetMetrics();
             const auto now = std::chrono::steady_clock::now();
             const auto elapsed = std::chrono::duration<float>(now - g_fpsWindowStart).count();
             if (elapsed >= 1.0f) {
