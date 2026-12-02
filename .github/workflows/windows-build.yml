@@ -8,11 +8,13 @@ on:
       - development/**
       - ai/**
       - experimental/dxgi-present-prototype
+      - experimental/rife-in-game-performance
   pull_request:
     branches:
       - main
       - development/**
       - experimental/oot-rife-half-resolution
+      - experimental/rife-in-game-performance
 
 jobs:
   build:
@@ -78,3 +80,30 @@ jobs:
           path: ${{ runner.temp }}\FrameForge-0.4.0-Windows-x64\*
           if-no-files-found: error
           retention-days: 30
+
+      - name: Assemble offline DXGI/RIFE hook package
+        shell: pwsh
+        run: |
+          $hook = Get-ChildItem .\build-onnx -Recurse -File -Filter FrameForgePresentHook.dll | Select-Object -First 1
+          $loader = Get-ChildItem .\build-onnx -Recurse -File -Filter FrameForgeHookLoader.exe | Select-Object -First 1
+          if (-not $hook -or -not $loader) { throw "The ONNX-enabled DXGI hook or loader was not built." }
+          $package = Join-Path $env:RUNNER_TEMP "FrameForge-DXGI-RIFE-hook"
+          New-Item -ItemType Directory -Force -Path $package,(Join-Path $package "models") | Out-Null
+          Copy-Item $hook.FullName $package
+          Copy-Item $loader.FullName $package
+          Get-ChildItem $hook.DirectoryName -File -Filter "onnxruntime*.dll" | Copy-Item -Destination $package
+          Copy-Item .\FrameForge\models\rife49.onnx (Join-Path $package "models\rife49.onnx")
+          Copy-Item .\FrameForge\models\RIFE-LICENSE.txt (Join-Path $package "models\RIFE-LICENSE.txt")
+          Copy-Item .\FrameForge\README-HOOK.txt $package
+          foreach ($notice in @("LICENSE", "ThirdPartyNotices.txt")) {
+            $source = Join-Path .\FrameForge\onnxruntime-gpu $notice
+            if (Test-Path $source) { Copy-Item $source $package }
+          }
+
+      - name: Upload experimental DXGI/RIFE hook package
+        uses: actions/upload-artifact@v4
+        with:
+          name: FrameForge-DXGI-RIFE-hook-Windows-x64
+          path: ${{ runner.temp }}\FrameForge-DXGI-RIFE-hook\*
+          if-no-files-found: error
+          retention-days: 14
