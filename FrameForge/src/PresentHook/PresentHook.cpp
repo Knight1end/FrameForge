@@ -471,14 +471,19 @@ void WINAPI FrameForgeUninstallPresentHook() {
     if (!g_installed.exchange(false)) return;
     std::lock_guard<std::mutex> lock(g_presentMutex);
 
+    bool restored = false;
     if (g_presentSlot && g_originalPresent) {
         DWORD oldProtect = 0;
         if (VirtualProtect(g_presentSlot, sizeof(void*), PAGE_EXECUTE_READWRITE, &oldProtect)) {
-            InterlockedExchangePointer(reinterpret_cast<void* volatile*>(g_presentSlot),
-                reinterpret_cast<void*>(g_originalPresent));
+            auto* slot = reinterpret_cast<void* volatile*>(g_presentSlot);
+            if (*slot == reinterpret_cast<void*>(&HookPresent)) {
+                InterlockedExchangePointer(slot, reinterpret_cast<void*>(g_originalPresent));
+            }
             DWORD ignored = 0;
-            VirtualProtect(g_presentSlot, sizeof(void*), oldProtect, &ignored);
+            restored = VirtualProtect(g_presentSlot, sizeof(void*), oldProtect, &ignored) != FALSE;
         }
+    } else {
+        restored = true;
     }
 
     if (g_rife) { g_rife->Stop(); delete g_rife; g_rife = nullptr; }
@@ -487,6 +492,14 @@ void WINAPI FrameForgeUninstallPresentHook() {
     g_loggedUnsupported = false;
     g_lastFrameWidth = g_lastFrameHeight = 0;
     if (g_staging) { g_staging->Release(); g_staging = nullptr; }
+
+    if (!restored) {
+        // Leave the original function pointer alive. The hook is now pass-through
+        // because g_installed is false, so a failed vtable restore cannot break Present.
+        WriteLog(L"Could not restore the DXGI vtable page protection; hook left in safe pass-through mode.");
+        return;
+    }
+
     g_presentSlot = nullptr;
     g_originalPresent = nullptr;
     g_targetWindow = nullptr;
