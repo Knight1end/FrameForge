@@ -302,6 +302,11 @@ HRESULT STDMETHODCALLTYPE HookPresent(IDXGISwapChain* swapChain, UINT syncInterv
             }
             return g_originalPresent(swapChain, syncInterval, flags);
         }
+#ifndef FRAMEFORGE_WITH_ONNXRUNTIME
+        return g_originalPresent(swapChain, syncInterval, flags);
+#else
+        if (!g_rifeStarted || !g_rife) return g_originalPresent(swapChain, syncInterval, flags);
+#endif
 
         ID3D11Device* device = nullptr;
         if (SUCCEEDED(swapChain->GetDevice(__uuidof(ID3D11Device),
