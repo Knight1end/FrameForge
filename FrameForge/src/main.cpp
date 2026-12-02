@@ -452,9 +452,11 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT message, WPARAM wParam, LPARAM lPara
             float inferenceMs = 0.0f;
             if (g_aiReady && g_interpolator.GetLatestFrame(generated, inferenceMs)) {
                 if (generated.sequence > g_lastGeneratedSequence) {
-                    // Count completed interpolation outputs, not source-sequence gaps.
-                    // Sequence gaps represent dropped inputs, not extra generated frames.
-                    ++g_generatedFramesInWindow;
+                    // FrameInterpolationEngine assigns a monotonically increasing
+                    // sequence to every completed RIFE output. GetLatestFrame may
+                    // skip several queued outputs between UI polls, so count the
+                    // sequence delta rather than counting only the newest frame.
+                    g_generatedFramesInWindow += generated.sequence - g_lastGeneratedSequence;
                     g_lastGeneratedSequence = generated.sequence;
                 }
                 g_generatedFrame = std::move(generated);
