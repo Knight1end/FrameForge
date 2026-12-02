@@ -20,6 +20,12 @@ FrameForge is a C++20 Windows application being developed toward real-time game 
 
 The shortcut uses Windows XInput and targets Xbox-compatible controllers and devices exposing an XInput interface. It checks all four XInput user slots. The four-button hold reduces accidental activation, but games may still bind those buttons; configurable remapping and non-XInput backends (including native PlayStation HID/Steam Input integration) remain future work.
 
+## Experimental in-game RIFE hook (separate build)
+
+This branch also builds a separate `FrameForgePresentHook.dll` and `FrameForgeHookLoader.exe` for offline single-player D3D11 test applications. The hook is deliberately limited to windowed BGRA8, single-sample, legacy `DXGI_SWAP_EFFECT_DISCARD` swapchains; unsupported presentation paths pass through unchanged. It is not a general injector for modern games.
+
+The ONNX-enabled Windows CI job builds and packages the hook separately from the preview application. See [README-HOOK.txt](README-HOOK.txt) for prerequisites, compatibility limits, install/removal commands, and safety restrictions. The hook's current CPU backbuffer readback and upload path can stall the game render thread; its performance counters are diagnostic and do not establish end-to-end latency or guaranteed FPS gains. Do not use it with multiplayer, protected, or anti-cheat-enabled applications.
+
 ## Important capture limitations
 This is an experimental inference-preview milestone, not a finished in-game frame-generation product:
 - It captures the monitor and crops the selected window; it is not isolated per-window capture.
