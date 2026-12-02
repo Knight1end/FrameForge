@@ -433,11 +433,12 @@ bool RunAsyncPresentationScheduler(IDXGISwapChain* swapChain,
             g_asyncSourceFrames.pop_front();
     }
 
-    // Bounded-latency fallback: if inference is behind by more than six source
-    // frames, display the oldest undisplayed original frame and discard stale
-    // midpoint results later. No old generated frame is ever shown after a
-    // newer source frame has already been presented.
-    while (g_asyncSourceFrames.size() > 6) {
+    // Bounded-latency fallback: keep at most three source frames queued.
+    // The old six-frame threshold could add roughly 100 ms of avoidable latency
+    // at 60 Hz. If inference cannot keep up, release the oldest original frame
+    // sooner and discard stale midpoints rather than letting input feel delayed.
+    // No old generated frame is ever shown after a newer source frame has been presented.
+    while (g_asyncSourceFrames.size() > 3) {
         const CaptureFrame& oldest = g_asyncSourceFrames.front();
         if (oldest.sequence > g_asyncLastDisplayedSource) {
             if (!presentFrame(oldest, false)) break;
