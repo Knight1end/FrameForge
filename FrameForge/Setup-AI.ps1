@@ -21,7 +21,7 @@ $cudnnRoots = @()
 if ($env:CUDNN_ROOT) { $cudnnRoots += $env:CUDNN_ROOT }
 if ($env:CUDA_PATH) { $cudnnRoots += $env:CUDA_PATH }
 foreach ($rootPath in ($cudnnRoots | Select-Object -Unique)) {
-    foreach ($candidate in @((Join-Path $rootPath "bin"), (Join-Path $rootPath "bin\x64"))) {
+    foreach ($candidate in @($rootPath, (Join-Path $rootPath "bin\13.5\x64"))) {
         if (Test-Path (Join-Path $candidate "cudnn64_9.dll")) {
             $cudnnBin = $candidate
             break
@@ -50,8 +50,11 @@ if (-not (Test-Path $ortHeader) -or -not (Test-Path $ortLib) -or -not (Test-Path
     if (Test-Path $stage) { Remove-Item $stage -Recurse -Force }
     $unpacked = Join-Path $stage "package"
     New-Item -ItemType Directory -Force -Path $unpacked | Out-Null
-    Expand-Archive -Path $package -DestinationPath $unpacked -Force
-    Remove-Item $package -Force
+    # NuGet packages use the .nupkg extension; Expand-Archive expects a ZIP extension.
+    $archive = "$package.zip"
+    Copy-Item $package $archive -Force
+    Expand-Archive -Path $archive -DestinationPath $unpacked -Force
+    Remove-Item $package,$archive -Force
 
     $headerRoot = Join-Path $unpacked "buildTransitive\native\include"
     if (-not (Test-Path $headerRoot)) { $headerRoot = Join-Path $unpacked "build\native\include" }
