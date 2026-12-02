@@ -319,7 +319,7 @@ bool FrameInterpolationEngine::Start(const std::wstring& modelPath, bool require
         ready_=true;
         {
             std::lock_guard lock(mutex_);
-            pending_={}; previous_={}; latestOutput_={}; nextOutputSequence_=0; lastReadSequence_=0;
+            pending_={}; previous_={}; latestOutput_={}; completedOutputs_.clear(); nextOutputSequence_=0; lastReadSequence_=0;
             status_=L"RIFE 4.9 loaded. CUDA selected; live resolution profile enabled.";
         }
         worker_=std::thread(&FrameInterpolationEngine::Worker,this);
@@ -350,7 +350,7 @@ void FrameInterpolationEngine::Stop() {
     useCuda_ = false;
 #endif
     std::lock_guard lock(mutex_);
-    pending_={}; previous_={}; latestOutput_={}; nextOutputSequence_=0; lastReadSequence_=0;
+    pending_={}; previous_={}; latestOutput_={}; completedOutputs_.clear(); nextOutputSequence_=0; lastReadSequence_=0;
     latestInferenceMs_ = 0.0f;
     latestMetrics_ = {};
     droppedPendingFrames_ = 0;
@@ -375,6 +375,15 @@ bool FrameInterpolationEngine::GetLatestFrame(CaptureFrame& frame,float& inferen
     frame=std::move(latestOutput_);
     inferenceMs=latestInferenceMs_;
     lastReadSequence_=latestOutput_.sequence;
+    return true;
+}
+
+bool FrameInterpolationEngine::GetNextGeneratedFrame(CaptureFrame& frame, float& inferenceMs) {
+    std::lock_guard lock(mutex_);
+    if (completedOutputs_.empty()) return false;
+    frame = std::move(completedOutputs_.front());
+    completedOutputs_.pop_front();
+    inferenceMs = latestInferenceMs_;
     return true;
 }
 
@@ -416,7 +425,7 @@ void FrameInterpolationEngine::Worker() {
             pending_={};
         }
         if(!previous_.bgra.empty() && previous_.width==current.width &&
-           previous_.height==current.height && current.sequence>previous_.sequence) {
+           previous_.height==current.height && current.sequence==previous_.sequence+1) {
             CaptureFrame generated;
             float ms=0.0f;
             FrameInterpolationMetrics metrics{};
@@ -426,7 +435,14 @@ void FrameInterpolationEngine::Worker() {
                 std::lock_guard lock(mutex_);
                 generated.sequence=++nextOutputSequence_;
                 generated.captureTimestampNs=current.captureTimestampNs;
-                latestOutput_=std::move(generated);
+                generated.sourceFirstSequence=previous_.sequence;
+                generated.sourceSecondSequence=current.sequence;
+                latestOutput_=generated;
+                completedOutputs_.push_back(std::move(generated));
+                // Bound memory if inference outpaces the presentation thread.
+                // The scheduler will skip a missing pair rather than display
+                // stale midpoints out of temporal order.
+                while (completedOutputs_.size() > 4) completedOutputs_.pop_front();
                 latestInferenceMs_=ms;
                 metrics.totalMs = ms;
                 metrics.droppedPendingFrames = droppedPendingFrames_;
