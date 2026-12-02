@@ -42,6 +42,13 @@ if(FRAMEFORGE_BUILD_PRESENT_HOOK)
         RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/PresentHook"
         LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/PresentHook"
     )
+    add_executable(FrameForgeHookLoader src/PresentHook/HookLoader.cpp)
+    target_compile_features(FrameForgeHookLoader PRIVATE cxx_std_20)
+    target_compile_definitions(FrameForgeHookLoader PRIVATE UNICODE _UNICODE WIN32_LEAN_AND_MEAN NOMINMAX)
+    target_link_libraries(FrameForgeHookLoader PRIVATE user32 psapi)
+    set_target_properties(FrameForgeHookLoader PROPERTIES
+        RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/PresentHook"
+    )
 endif()
 
 # Optional native ONNX Runtime CUDA integration. Setup-AI.ps1 downloads the
