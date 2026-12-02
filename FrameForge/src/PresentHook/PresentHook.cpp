@@ -40,7 +40,6 @@ bool g_haveRifePair = false;
 int g_lastFrameWidth = 0;
 int g_lastFrameHeight = 0;
 std::uint64_t g_captureSequence = 0;
-std::wstring g_rifeStatus;
 
 void WriteLog(const std::wstring& message) {
     OutputDebugStringW((L"FrameForge: " + message + L"\n").c_str());
@@ -112,9 +111,6 @@ bool EnsureStagingTexture(ID3D11Device* device, const D3D11_TEXTURE2D_DESC& sour
 
 bool ReadBackBuffer(IDXGISwapChain* swapChain, ID3D11Device* device,
                     ID3D11DeviceContext* context, CaptureFrame& frame) {
-    IDXGISwapChain* unused = nullptr;
-    (void)unused;
-
     ID3D11Texture2D* backBuffer = nullptr;
     if (FAILED(swapChain->GetBuffer(0, __uuidof(ID3D11Texture2D),
         reinterpret_cast<void**>(&backBuffer))) || !backBuffer)
@@ -180,10 +176,10 @@ bool WriteFrameToBackBuffer(IDXGISwapChain* swapChain, ID3D11DeviceContext* cont
 }
 
 bool TryInsertRifeFrame(IDXGISwapChain* swapChain, const DXGI_SWAP_CHAIN_DESC& swapDesc,
-                        ID3D11Device* device, ID3D11DeviceContext* context,
+                        ID3D11DeviceContext* context,
                         const CaptureFrame& currentFrame, UINT syncInterval, UINT flags) {
 #ifndef FRAMEFORGE_WITH_ONNXRUNTIME
-    (void)swapChain; (void)swapDesc; (void)device; (void)context;
+    (void)swapChain; (void)swapDesc; (void)context;
     (void)currentFrame; (void)syncInterval; (void)flags;
     return false;
 #else
@@ -198,7 +194,14 @@ bool TryInsertRifeFrame(IDXGISwapChain* swapChain, const DXGI_SWAP_CHAIN_DESC& s
     // Wait only a bounded time on the render thread. A midpoint is inserted
     // before the exact second source frame it belongs to; stale midpoints are
     // discarded rather than displayed out of order on a later game frame.
-    const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(25);
+    DWORD waitMs = 40;
+    wchar_t waitValue[32]{};
+    const DWORD waitLength = GetEnvironmentVariableW(L"FRAMEFORGE_RIFE_WAIT_MS", waitValue, ARRAYSIZE(waitValue));
+    if (waitLength && waitLength < ARRAYSIZE(waitValue)) {
+        const unsigned long configured = wcstoul(waitValue, nullptr, 10);
+        waitMs = static_cast<DWORD>((std::min)(configured, 250UL));
+    }
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(waitMs);
     CaptureFrame generated;
     float inferenceMs = 0.0f;
     bool matchingOutput = false;
@@ -215,6 +218,7 @@ bool TryInsertRifeFrame(IDXGISwapChain* swapChain, const DXGI_SWAP_CHAIN_DESC& s
     }
     if (!matchingOutput || generated.width != currentFrame.width ||
         generated.height != currentFrame.height) return false;
+    (void)inferenceMs;
 
     if (!WriteFrameToBackBuffer(swapChain, context, generated)) return false;
 
@@ -287,7 +291,7 @@ HRESULT STDMETHODCALLTYPE HookPresent(IDXGISwapChain* swapChain, UINT syncInterv
                         }
                         g_rife.Submit(currentFrame);
                         if (g_haveRifePair) {
-                            inserted = TryInsertRifeFrame(swapChain, swapDesc, device,
+                            inserted = TryInsertRifeFrame(swapChain, swapDesc,
                                 context, currentFrame, syncInterval, flags);
                         }
                         g_haveRifePair = true;
