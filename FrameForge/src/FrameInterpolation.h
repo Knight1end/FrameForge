@@ -2,6 +2,7 @@
 #include "Capture.h"
 #include <atomic>
 #include <condition_variable>
+#include <deque>
 #include <chrono>
 #include <cstdint>
 #include <mutex>
@@ -32,6 +33,7 @@ public:
     void Stop();
     void Submit(const CaptureFrame& frame);
     bool GetLatestFrame(CaptureFrame& frame, float& inferenceMs);
+    bool GetNextGeneratedFrame(CaptureFrame& frame, float& inferenceMs);
     bool WaitForLatestFrame(CaptureFrame& frame, float& inferenceMs, std::chrono::milliseconds timeout);
     bool IsReady() const { return ready_.load(); }
     std::wstring GetStatus();
@@ -58,6 +60,7 @@ private:
     CaptureFrame pending_;
     CaptureFrame previous_;
     CaptureFrame latestOutput_;
+    std::deque<CaptureFrame> completedOutputs_;
     std::uint64_t nextOutputSequence_ = 0;
     std::uint64_t lastReadSequence_ = 0;
     float latestInferenceMs_ = 0.0f;
