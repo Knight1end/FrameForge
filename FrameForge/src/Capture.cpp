@@ -270,16 +270,9 @@ void CaptureSession::Run(HWND targetWindow) {
             context->CopySubresourceRegion(staging, 0, 0, 0, 0,
                 desktopTexture, 0, &cropBox);
 
-            const std::uint64_t frameSequence = ++nextSequence_;
-            // Keep a GPU-resident crop for the inference backend. A fresh texture is
-            // published per acquired frame so a consumer holding the previous texture
-            // can never race with the capture thread overwriting it.
+            // Prepare a GPU-resident crop, but publish it only after the CPU map
+            // succeeds so both capture paths share the same committed frame sequence.
             ID3D11Texture2D* gpuCrop = nullptr;
-            {
-                std::lock_guard lock(frameMutex_);
-                SafeRelease(latestGpuFrame_);
-                latestGpuSequence_ = 0;
-            }
             if (desc.Format == DXGI_FORMAT_B8G8R8A8_UNORM) {
                 D3D11_TEXTURE2D_DESC gpuDesc{};
                 gpuDesc.Width = static_cast<UINT>(right - left);
@@ -293,14 +286,8 @@ void CaptureSession::Run(HWND targetWindow) {
                 if (SUCCEEDED(device->CreateTexture2D(&gpuDesc, nullptr, &gpuCrop))) {
                     context->CopySubresourceRegion(gpuCrop, 0, 0, 0, 0,
                         desktopTexture, 0, &cropBox);
-                    std::lock_guard lock(frameMutex_);
-                    SafeRelease(latestGpuFrame_);
-                    latestGpuFrame_ = gpuCrop;
-                    latestGpuFrame_->AddRef();
-                    latestGpuSequence_ = frameSequence;
                 }
             }
-            SafeRelease(gpuCrop);
 
             D3D11_MAPPED_SUBRESOURCE mapped{};
             if (SUCCEEDED(context->Map(staging, 0, D3D11_MAP_READ, 0, &mapped))) {
@@ -341,13 +328,22 @@ void CaptureSession::Run(HWND targetWindow) {
                 context->Unmap(staging, 0);
                 {
                     std::lock_guard lock(frameMutex_);
-                    frame.sequence = frameSequence;
+                    frame.sequence = ++nextSequence_;
                     frame.captureTimestampNs = static_cast<std::uint64_t>(
                         std::chrono::duration_cast<std::chrono::nanoseconds>(
                             std::chrono::steady_clock::now().time_since_epoch()).count());
                     latestFrame_ = std::move(frame);
+                    SafeRelease(latestGpuFrame_);
+                    latestGpuFrame_ = gpuCrop;
+                    if (latestGpuFrame_) {
+                        latestGpuFrame_->AddRef();
+                        latestGpuSequence_ = nextSequence_;
+                    } else {
+                        latestGpuSequence_ = 0;
+                    }
                 }
             }
+            SafeRelease(gpuCrop);
         } else {
             std::lock_guard lock(frameMutex_);
             SafeRelease(latestGpuFrame_);
