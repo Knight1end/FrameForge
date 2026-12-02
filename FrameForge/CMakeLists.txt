@@ -50,12 +50,6 @@ if(FRAMEFORGE_BUILD_PRESENT_HOOK)
                 COMMAND ${CMAKE_COMMAND} -E copy_if_different
                     ${ORT_RUNTIME_DLLS} $<TARGET_FILE_DIR:FrameForgePresentHook>)
         endif()
-        if(EXISTS "${FRAMEFORGE_RIFE_MODEL}")
-            add_custom_command(TARGET FrameForgePresentHook POST_BUILD
-                COMMAND ${CMAKE_COMMAND} -E make_directory "$<TARGET_FILE_DIR:FrameForgePresentHook>/models"
-                COMMAND ${CMAKE_COMMAND} -E copy_if_different
-                    "${FRAMEFORGE_RIFE_MODEL}" "$<TARGET_FILE_DIR:FrameForgePresentHook>/models/rife49.onnx")
-        endif()
     endif()
 
     set_target_properties(FrameForgePresentHook PROPERTIES
@@ -128,4 +122,11 @@ if(EXISTS "${FRAMEFORGE_RIFE_MODEL}")
             "${FRAMEFORGE_RIFE_MODEL}" "$<TARGET_FILE_DIR:FrameForge>/models/rife49.onnx"
         COMMAND ${CMAKE_COMMAND} -E copy_if_different
             "${CMAKE_CURRENT_SOURCE_DIR}/models/RIFE-LICENSE.txt" "$<TARGET_FILE_DIR:FrameForge>/models/RIFE-LICENSE.txt")
+endif()
+
+if(TARGET FrameForgePresentHook AND ORT_INCLUDE_DIR AND ORT_LIBRARY AND EXISTS "${FRAMEFORGE_RIFE_MODEL}")
+    add_custom_command(TARGET FrameForgePresentHook POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E make_directory "$<TARGET_FILE_DIR:FrameForgePresentHook>/models"
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different
+            "${FRAMEFORGE_RIFE_MODEL}" "$<TARGET_FILE_DIR:FrameForgePresentHook>/models/rife49.onnx")
 endif()
