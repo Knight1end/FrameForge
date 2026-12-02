@@ -217,7 +217,10 @@ bool TryInsertRifeFrame(IDXGISwapChain* swapChain, const DXGI_SWAP_CHAIN_DESC& s
         return true;
     }
     const HRESULT originalHr = g_originalPresent(swapChain, syncInterval, flags);
-    return SUCCEEDED(originalHr);
+    if (FAILED(originalHr)) WriteLog(L"Original Present failed after RIFE midpoint insertion.");
+    // The generated Present has already happened. Do not retry from HookPresent,
+    // which would otherwise submit the current game frame a second time.
+    return true;
 #endif
 }
 
@@ -256,13 +259,11 @@ HRESULT STDMETHODCALLTYPE HookPresent(IDXGISwapChain* swapChain, UINT syncInterv
 #ifdef FRAMEFORGE_WITH_ONNXRUNTIME
                     if (g_rifeStarted) g_rife.Submit(currentFrame);
 #endif
-                    // The engine is latest-frame-wins. Submit current after checking
-                    // output below so the newly completed midpoint can be consumed.
+                    // Latest-frame-wins: queue the current game frame for inference,
+                    // then consume a midpoint produced from an earlier consecutive pair.
                     bool inserted = false;
 #ifdef FRAMEFORGE_WITH_ONNXRUNTIME
                     if (g_rifeStarted) {
-                        // Submit was already done above; this call only consumes a
-                        // midpoint produced from an earlier pair.
                         inserted = TryInsertRifeFrame(swapChain, swapDesc, device,
                             context, currentFrame, syncInterval, flags);
                     }
