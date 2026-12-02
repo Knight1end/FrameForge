@@ -9,6 +9,9 @@ FrameForge is a C++20 Windows application being developed toward real-time game 
 - Starts a DirectX 11 Desktop Duplication capture session on the monitor containing the selected window.
 - Crops the captured desktop image to the selected window's client-area bounds (excluding title bar and non-client borders).
 - Displays a live preview and reports capture errors.
+- Professional dark UI with a custom FrameForge pulse icon.
+- Live RIFE profiles: Ultra Performance (quarter linear resolution), Balanced (one-third linear resolution), and Quality (half linear resolution). Change profiles while running; the next inference uses the selected scale.
+- Capture polling options: 8 ms low-latency UI/AI submission polling, 16 ms balanced, or 33 ms low-overhead. This changes how often FrameForge checks for a new desktop-capture frame; it does not change the game's render rate or guarantee end-to-end latency.
 - F2 global hotkey toggles a small, click-through performance overlay.
 - XInput gamepads can toggle the overlay by holding LB + RB + View/Back + Menu/Start together for 650 ms; the chord is edge-triggered and must be released before it can toggle again. It is polled only while capture is active.
 - Overlay follows the selected game client area and hides when another application is foreground (Alt+Tab); its visibility is refreshed by the UI timer.
