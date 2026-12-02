@@ -242,7 +242,7 @@ bool PollAsyncReadback(ID3D11DeviceContext* context, CaptureFrame& frame) {
 }
 
 bool EnqueueAsyncReadback(IDXGISwapChain* swapChain, ID3D11Device* device,
-    ID3D11DeviceContext* context) {
+    ID3D11DeviceContext* context, std::uint64_t frameSequence) {
     ID3D11Texture2D* backBuffer = nullptr;
     if (FAILED(swapChain->GetBuffer(0, __uuidof(ID3D11Texture2D),
         reinterpret_cast<void**>(&backBuffer))) || !backBuffer)
@@ -268,7 +268,7 @@ bool EnqueueAsyncReadback(IDXGISwapChain* swapChain, ID3D11Device* device,
     }
 
     context->CopyResource(freeSlot->staging, backBuffer);
-    freeSlot->sequence = ++g_asyncSequence;
+    freeSlot->sequence = frameSequence;
     freeSlot->timestampNs = static_cast<std::uint64_t>(
         std::chrono::duration_cast<std::chrono::nanoseconds>(
             std::chrono::steady_clock::now().time_since_epoch()).count());
@@ -581,7 +581,12 @@ HRESULT STDMETHODCALLTYPE HookPresent(IDXGISwapChain* swapChain, UINT syncInterv
                     // an older staging slot with DO_NOT_WAIT, and never stall
                     // Present for a CPU readback. Presentation insertion stays
                     // disabled in this mode until the delayed scheduler is active.
-                    const bool enqueued = EnqueueAsyncReadback(swapChain, device, context);
+                    // Allocate a sequence for every game Present, including dropped
+                    // readbacks. Gaps prevent RIFE from interpolating across a frame
+                    // that the hook failed to capture.
+                    const std::uint64_t frameSequence = ++g_asyncSequence;
+                    const bool enqueued = EnqueueAsyncReadback(
+                        swapChain, device, context, frameSequence);
                     const bool captured = PollAsyncReadback(context, currentFrame);
                     g_lastCaptureMs.store(std::chrono::duration<float, std::milli>(
                         std::chrono::steady_clock::now() - captureStarted).count(), std::memory_order_relaxed);
@@ -594,11 +599,23 @@ HRESULT STDMETHODCALLTYPE HookPresent(IDXGISwapChain* swapChain, UINT syncInterv
                         swapChain, context, scheduledResult);
                     context->Release();
                     device->Release();
-                    if (!enqueued && !captured) ++g_asyncDropped;
-                    // In async mode the current source Present is deliberately
-                    // held. The scheduler emits older frames only when their
-                    // midpoint is ready, preserving source order.
-                    return presentedScheduled ? scheduledResult : S_OK;
+                    if (!enqueued) {
+                        // Never swallow a game's Present when a readback cannot
+                        // be queued (ring full, unsupported resource, allocation
+                        // failure). Display the current game frame immediately,
+                        // then discard delayed work so no older midpoint can be
+                        // shown after this newer source frame.
+                        g_asyncSourceFrames.clear();
+                        g_asyncGeneratedFrames.clear();
+                        g_asyncLastDisplayedSource = frameSequence;
+                        ++g_asyncDropped;
+                        return g_originalPresent(swapChain, syncInterval, flags);
+                    }
+                    // Successfully queued source frames are held until their
+                    // exact RIFE midpoint is ready. This deliberately trades
+                    // presentation latency for ordered frame insertion.
+                    (void)presentedScheduled;
+                    return scheduledResult;
                 }
                 const bool captured = ReadBackBuffer(swapChain, device, context, currentFrame);
                 g_lastCaptureMs.store(std::chrono::duration<float, std::milli>(
@@ -705,8 +722,20 @@ BOOL WINAPI FrameForgeInstallPresentHook(HWND targetWindow) {
             g_rife = new (std::nothrow) FrameInterpolationEngine();
             std::wstring error;
             g_rifeStarted = g_rife && g_rife->Start(model, true, error);
-            if (g_rifeStarted) WriteLog(L"RIFE engine started in target process; midpoint insertion is gated to D3D11 DISCARD swapchains.");
-            else {
+            if (!g_rifeStarted && g_rife) {
+                const std::wstring cudaError = error;
+                std::wstring cpuError;
+                g_rifeStarted = g_rife->Start(model, false, cpuError);
+                if (g_rifeStarted) {
+                    WriteLog(L"CUDA RIFE unavailable: " + cudaError +
+                        L". CPU RIFE fallback started; expect substantially lower throughput.");
+                } else {
+                    error = L"CUDA: " + cudaError + L" | CPU: " + cpuError;
+                }
+            }
+            if (g_rifeStarted) {
+                WriteLog(L"RIFE engine started in target process; ordered midpoint insertion is gated to compatible D3D11 DISCARD swapchains.");
+            } else {
                 WriteLog(L"RIFE unavailable: " + error);
                 delete g_rife;
                 g_rife = nullptr;
