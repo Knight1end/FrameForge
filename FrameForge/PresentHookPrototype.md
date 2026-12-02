@@ -14,7 +14,7 @@ This branch adds an in-process DXGI hook DLL and a bounded RIFE frame-insertion 
 - When that exact midpoint is ready, temporarily writes it to the backbuffer and calls the original Present, restores the game's current frame, then calls the original Present again. This preserves display order: previous source frame, RIFE midpoint, current source frame.
 - Late midpoints are discarded instead of being shown out of order.
 - Logs game Present rate, number of inserted RIFE frames, and last inference duration to `%TEMP%\\FrameForge-Present-<PID>.log`.
-- Leaves the game's simulation and input logic untouched. It does add an extra presentation call when a midpoint is ready.
+- Does not patch game logic or input handling, but the bounded wait and CPU readback can stall the render thread and reduce responsiveness.
 
 ## Compatibility gate
 
