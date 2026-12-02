@@ -7,8 +7,8 @@
 #define FRAMEFORGE_HOOK_API extern "C" __declspec(dllimport)
 #endif
 
-// Install a transparent Present telemetry hook for one explicitly selected HWND.
-// This prototype measures actual IDXGISwapChain::Present calls in the target process.
-// It does not patch game code, bypass anti-cheat, or insert generated frames.
+// Install the experimental Present/RIFE path for one explicitly selected HWND.
+// RIFE insertion is limited to compatible D3D11 DISCARD swapchains; other paths
+// pass through unchanged. This does not bypass anti-cheat or target protected games.
 FRAMEFORGE_HOOK_API BOOL WINAPI FrameForgeInstallPresentHook(HWND targetWindow);
 FRAMEFORGE_HOOK_API void WINAPI FrameForgeUninstallPresentHook();
