@@ -153,7 +153,8 @@ void StartCapture() {
     } else {
         SetStatus(L"Capture active; AI interpolation unavailable: " + aiError);
     }
-    SetTimer(g_main, TIMER_CAPTURE, 33, nullptr);
+    // Poll capture at approximately 60 Hz so the UI does not throttle RIFE input to 30 Hz.
+    SetTimer(g_main, TIMER_CAPTURE, 16, nullptr);
 }
 
 // XInput shortcut: hold LB + RB + View/Back + Menu/Start for 650 ms.
