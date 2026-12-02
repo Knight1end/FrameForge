@@ -12,10 +12,20 @@
 #pragma comment(lib, "psapi.lib")
 
 namespace {
-struct WindowChoice { HWND hwnd{}; std::wstring title; };
-std::wstring GetProcessName(HANDLE process) {
+struct WindowChoice {
+    HWND hwnd{};
+    DWORD pid{};
+    std::wstring title;
+    std::wstring process;
+};
+
+std::wstring GetProcessName(DWORD pid) {
+    HANDLE process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_VM_READ, FALSE, pid);
+    if (!process) return L"unknown";
     wchar_t path[MAX_PATH]{};
-    if (!GetModuleFileNameExW(process, nullptr, path, ARRAYSIZE(path))) return L"unknown";
+    const DWORD length = GetModuleFileNameExW(process, nullptr, path, ARRAYSIZE(path));
+    CloseHandle(process);
+    if (!length) return L"unknown";
     const wchar_t* name = wcsrchr(path, L'\\');
     return name ? name + 1 : path;
 }
@@ -45,24 +55,68 @@ std::uintptr_t FindRemoteModule(DWORD pid, const std::wstring& moduleName) {
     CloseHandle(snapshot);
     return base;
 }
+
+std::vector<WindowChoice> EnumerateVisibleWindows() {
+    std::vector<WindowChoice> choices;
+    EnumWindows([](HWND hwnd, LPARAM parameter) -> BOOL {
+        if (!IsWindowVisible(hwnd) || GetWindow(hwnd, GW_OWNER) != nullptr)
+            return TRUE;
+        DWORD pid = 0;
+        GetWindowThreadProcessId(hwnd, &pid);
+        if (!pid || pid == GetCurrentProcessId()) return TRUE;
+        wchar_t title[512]{};
+        if (!GetWindowTextW(hwnd, title, ARRAYSIZE(title)) || !title[0])
+            return TRUE;
+        auto* list = reinterpret_cast<std::vector<WindowChoice>*>(parameter);
+        list->push_back({hwnd, pid, title, GetProcessName(pid)});
+        return TRUE;
+    }, reinterpret_cast<LPARAM>(&choices));
+    return choices;
+}
 }
 
 int wmain(int argc, wchar_t** argv) {
     if (argc != 4 || (_wcsicmp(argv[1], L"install") != 0 && _wcsicmp(argv[1], L"uninstall") != 0)) {
-        std::wcerr << L"Usage:\n  FrameForgeHookLoader install <PID> <full-path-to-DLL>\n  FrameForgeHookLoader uninstall <PID> <full-path-to-DLL>\n";
+        std::wcerr << L"Usage:\n"
+            << L"  FrameForgeHookLoader install --select <full-path-to-DLL>\n"
+            << L"  FrameForgeHookLoader install <PID> <full-path-to-DLL>\n"
+            << L"  FrameForgeHookLoader uninstall <PID> <full-path-to-DLL>\n";
         return 2;
     }
+
     const bool install = _wcsicmp(argv[1], L"install") == 0;
-    const DWORD pid = wcstoul(argv[2], nullptr, 10);
-    if (!pid) {
-        std::wcerr << L"Invalid PID.\n";
-        return 2;
+    const bool autoSelect = install && _wcsicmp(argv[2], L"--select") == 0;
+    DWORD pid = 0;
+    HWND preferredWindow = nullptr;
+    if (autoSelect) {
+        auto choices = EnumerateVisibleWindows();
+        if (choices.empty()) {
+            std::wcerr << L"No visible application windows found. Start the offline test game first.\n";
+            return 1;
+        }
+        std::wcout << L"Detected application windows (select the game window, not FrameForge):\n";
+        for (size_t i = 0; i < choices.size(); ++i) {
+            std::wcout << L"  " << i << L": " << choices[i].process << L" — " << choices[i].title
+                << L" [PID " << choices[i].pid << L"]\n";
+        }
+        std::wcout << L"Select game window number: ";
+        size_t selected = 0;
+        if (!(std::wcin >> selected) || selected >= choices.size()) {
+            std::wcerr << L"Invalid window selection.\n";
+            return 2;
+        }
+        pid = choices[selected].pid;
+        preferredWindow = choices[selected].hwnd;
+    } else {
+        wchar_t* end = nullptr;
+        const unsigned long parsed = wcstoul(argv[2], &end, 10);
+        if (!parsed || !end || *end != L'\0') {
+            std::wcerr << L"Invalid PID.\n";
+            return 2;
+        }
+        pid = static_cast<DWORD>(parsed);
     }
-    // DLL path is supplied as the third command-line argument.
-    if (argc != 4) {
-        std::wcerr << L"Missing DLL path.\n";
-        return 2;
-    }
+
     const std::wstring dllPath = argv[3];
     const auto slash = dllPath.find_last_of(L"\\/");
     const std::wstring dllName = slash == std::wstring::npos ? dllPath : dllPath.substr(slash + 1);
@@ -70,11 +124,11 @@ int wmain(int argc, wchar_t** argv) {
     HANDLE process = OpenProcess(PROCESS_CREATE_THREAD | PROCESS_QUERY_INFORMATION |
         PROCESS_VM_OPERATION | PROCESS_VM_WRITE | PROCESS_VM_READ, FALSE, pid);
     if (!process) {
-        std::wcerr << L"Could not open target process. Try running both applications at the same privilege level.\n";
+        std::wcerr << L"Could not open target process. Run FrameForge at the same privilege level as the target.\n";
         return 1;
     }
 
-    const std::wstring processName = GetProcessName(process);
+    const std::wstring processName = GetProcessName(pid);
     if (IsBlockedProcess(processName)) {
         std::wcerr << L"Refusing to attach to a process whose name indicates anti-cheat protection: "
             << processName << L"\n";
@@ -83,18 +137,22 @@ int wmain(int argc, wchar_t** argv) {
     }
 
     std::vector<WindowChoice> windows;
-    struct EnumContext { DWORD pid; std::vector<WindowChoice>* choices; } context{pid, &windows};
-    EnumWindows([](HWND hwnd, LPARAM parameter) -> BOOL {
-        auto* ctx = reinterpret_cast<EnumContext*>(parameter);
-        DWORD owner = 0;
-        GetWindowThreadProcessId(hwnd, &owner);
-        if (owner == ctx->pid && IsWindowVisible(hwnd)) {
-            wchar_t title[512]{};
-            GetWindowTextW(hwnd, title, ARRAYSIZE(title));
-            if (title[0]) ctx->choices->push_back({hwnd, title});
-        }
-        return TRUE;
-    }, reinterpret_cast<LPARAM>(&context));
+    if (preferredWindow && IsWindow(preferredWindow)) {
+        windows.push_back({preferredWindow, pid, L"Selected application window", processName});
+    } else {
+        struct EnumContext { DWORD pid; std::vector<WindowChoice>* choices; } context{pid, &windows};
+        EnumWindows([](HWND hwnd, LPARAM parameter) -> BOOL {
+            auto* ctx = reinterpret_cast<EnumContext*>(parameter);
+            DWORD owner = 0;
+            GetWindowThreadProcessId(hwnd, &owner);
+            if (owner == ctx->pid && IsWindowVisible(hwnd)) {
+                wchar_t title[512]{};
+                GetWindowTextW(hwnd, title, ARRAYSIZE(title));
+                if (title[0]) ctx->choices->push_back({hwnd, ctx->pid, title, L""});
+            }
+            return TRUE;
+        }, reinterpret_cast<LPARAM>(&context));
+    }
 
     if (windows.empty()) {
         std::wcerr << L"No visible top-level window found for " << processName << L".\n";
@@ -109,8 +167,7 @@ int wmain(int argc, wchar_t** argv) {
                 << std::dec << L")\n";
         std::wcout << L"Select window index: ";
         size_t selected = 0;
-        std::wcin >> selected;
-        if (selected >= windows.size()) {
+        if (!(std::wcin >> selected) || selected >= windows.size()) {
             std::wcerr << L"Invalid window selection.\n";
             CloseHandle(process);
             return 2;
@@ -118,10 +175,11 @@ int wmain(int argc, wchar_t** argv) {
         std::rotate(windows.begin(), windows.begin() + selected, windows.begin() + selected + 1);
     }
 
-    std::wcout << L"Target: " << processName << L" — " << windows.front().title << L"\n";
+    std::wcout << L"Target: " << processName << L" — " << windows.front().title
+        << L" [PID " << pid << L"]\n";
     if (install) {
-        std::wcout << L"This loads the experimental DXGI Present/RIFE test DLL into the selected process.\n"
-            << L"Continue only for an offline single-player application with no anti-cheat active.\n"
+        std::wcout << L"This loads the experimental presentation/RIFE test DLL into the selected process.\n"
+            << L"Use only with offline single-player software. Never attach to multiplayer, protected, or anti-cheat-enabled games.\n"
             << L"Type OFFLINE to confirm: ";
         std::wstring confirmation;
         std::wcin >> confirmation;
@@ -133,8 +191,9 @@ int wmain(int argc, wchar_t** argv) {
 
         const SIZE_T bytes = (dllPath.size() + 1) * sizeof(wchar_t);
         void* remotePath = VirtualAllocEx(process, nullptr, bytes, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
-        if (!remotePath || !WriteProcessMemory(process, remotePath, dllPath.c_str(), bytes, nullptr)) {
-            std::wcerr << L"Could not transfer DLL path to target process.\n";
+        SIZE_T written = 0;
+        if (!remotePath || !WriteProcessMemory(process, remotePath, dllPath.c_str(), bytes, &written) || written != bytes) {
+            std::wcerr << L"Could not transfer DLL path to target process. Win32 error: " << GetLastError() << L"\n";
             if (remotePath) VirtualFreeEx(process, remotePath, 0, MEM_RELEASE);
             CloseHandle(process);
             return 1;
@@ -142,25 +201,38 @@ int wmain(int argc, wchar_t** argv) {
         HANDLE loadThread = CreateRemoteThread(process, nullptr, 0,
             reinterpret_cast<LPTHREAD_START_ROUTINE>(LoadLibraryW), remotePath, 0, nullptr);
         if (!loadThread) {
-            std::wcerr << L"Could not start DLL load in target process.\n";
+            std::wcerr << L"Could not start DLL load in target process. Win32 error: " << GetLastError() << L"\n";
             VirtualFreeEx(process, remotePath, 0, MEM_RELEASE);
             CloseHandle(process);
             return 1;
         }
-        WaitForSingleObject(loadThread, INFINITE);
+        const DWORD waitResult = WaitForSingleObject(loadThread, 15000);
+        DWORD loadResult = 0;
+        if (waitResult == WAIT_OBJECT_0) GetExitCodeThread(loadThread, &loadResult);
         CloseHandle(loadThread);
         VirtualFreeEx(process, remotePath, 0, MEM_RELEASE);
+        if (waitResult != WAIT_OBJECT_0 || loadResult == 0) {
+            std::wcerr << L"DLL load failed or timed out. Wait result: " << waitResult
+                << L", loader result: " << loadResult << L", Win32 error: " << GetLastError() << L"\n";
+            CloseHandle(process);
+            return 1;
+        }
 
-        // Wait briefly for the target loader to publish its module list.
         std::uintptr_t remoteBase = 0;
-        for (int attempt = 0; attempt < 20 && !remoteBase; ++attempt) {
+        for (int attempt = 0; attempt < 30 && !remoteBase; ++attempt) {
             Sleep(50);
             remoteBase = FindRemoteModule(pid, dllName);
         }
+        if (!remoteBase) {
+            std::wcerr << L"LoadLibrary returned, but " << dllName << L" was not found in the target module list.\n";
+            CloseHandle(process);
+            return 1;
+        }
+
         HMODULE localModule = LoadLibraryW(dllPath.c_str());
         FARPROC localInstall = localModule ? GetProcAddress(localModule, "FrameForgeInstallPresentHook") : nullptr;
         if (!remoteBase || !localInstall) {
-            std::wcerr << L"DLL loaded, but the exported install function could not be resolved.\n";
+            std::wcerr << L"DLL loaded, but the exported install function could not be resolved locally.\n";
             if (localModule) FreeLibrary(localModule);
             CloseHandle(process);
             return 1;
@@ -172,23 +244,24 @@ int wmain(int argc, wchar_t** argv) {
         HANDLE installThread = CreateRemoteThread(process, nullptr, 0, remoteInstall,
             windows.front().hwnd, 0, nullptr);
         if (!installThread) {
-            std::wcerr << L"DLL loaded, but hook installation could not be started.\n";
+            std::wcerr << L"DLL loaded, but hook installation could not be started. Win32 error: " << GetLastError() << L"\n";
             FreeLibrary(localModule);
             CloseHandle(process);
             return 1;
         }
-        WaitForSingleObject(installThread, INFINITE);
+        const DWORD installWait = WaitForSingleObject(installThread, 15000);
         DWORD installed = 0;
-        GetExitCodeThread(installThread, &installed);
+        if (installWait == WAIT_OBJECT_0) GetExitCodeThread(installThread, &installed);
         CloseHandle(installThread);
         FreeLibrary(localModule);
-        if (!installed) {
-            std::wcerr << L"Present hook installation failed.\n";
+        if (installWait != WAIT_OBJECT_0 || installed == 0) {
+            std::wcerr << L"Present hook installation failed or timed out. Wait result: " << installWait
+                << L", export result: " << installed << L"\n";
             CloseHandle(process);
             return 1;
         }
-        std::wcout << L"Present hook installed. RIFE initialization and actual inserted-frame counts are in: %TEMP%\\FrameForge-Present-"
-            << pid << L".log\n";
+        std::wcout << L"Present hook installed. Check %TEMP%\\FrameForge-Present-" << pid
+            << L".log for actual RIFE startup and inserted-frame counts.\n";
     } else {
         const std::uintptr_t remoteBase = FindRemoteModule(pid, dllName);
         HMODULE localModule = LoadLibraryW(dllPath.c_str());
@@ -205,12 +278,12 @@ int wmain(int argc, wchar_t** argv) {
             static_cast<std::uintptr_t>(remoteBase) + offset);
         HANDLE uninstallThread = CreateRemoteThread(process, nullptr, 0, remoteUninstall, nullptr, 0, nullptr);
         if (!uninstallThread) {
-            std::wcerr << L"Could not start hook removal.\n";
+            std::wcerr << L"Could not start hook removal. Win32 error: " << GetLastError() << L"\n";
             FreeLibrary(localModule);
             CloseHandle(process);
             return 1;
         }
-        WaitForSingleObject(uninstallThread, INFINITE);
+        WaitForSingleObject(uninstallThread, 15000);
         CloseHandle(uninstallThread);
         FreeLibrary(localModule);
         std::wcout << L"Hook removal requested. The DLL remains loaded until the target exits.\n";
