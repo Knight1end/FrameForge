@@ -194,7 +194,7 @@ bool TryInsertRifeFrame(IDXGISwapChain* swapChain, const DXGI_SWAP_CHAIN_DESC& s
     if (!g_rifeStarted || !g_rife->IsReady()) return false;
     // First insertion milestone is deliberately limited to classic D3D11 DISCARD
     // swapchains. Flip-model buffer rotation needs a separate tested path.
-    if (swapDesc.SwapEffect != DXGI_SWAP_EFFECT_DISCARD ||
+    if (!swapDesc.Windowed || swapDesc.SwapEffect != DXGI_SWAP_EFFECT_DISCARD ||
         swapDesc.BufferDesc.Format != DXGI_FORMAT_B8G8R8A8_UNORM ||
         swapDesc.SampleDesc.Count != 1 || syncInterval > 1 || flags != 0)
         return false;
@@ -274,7 +274,7 @@ HRESULT STDMETHODCALLTYPE HookPresent(IDXGISwapChain* swapChain, UINT syncInterv
 
         // Only read back frames for the currently supported legacy D3D11 path.
         // Flip-model swapchains remain telemetry-only until buffer rotation is validated.
-        if (swapDesc.SwapEffect != DXGI_SWAP_EFFECT_DISCARD ||
+        if (!swapDesc.Windowed || swapDesc.SwapEffect != DXGI_SWAP_EFFECT_DISCARD ||
             swapDesc.BufferDesc.Format != DXGI_FORMAT_B8G8R8A8_UNORM ||
             swapDesc.SampleDesc.Count != 1) {
             g_haveRifePair = false;
