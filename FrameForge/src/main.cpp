@@ -51,7 +51,7 @@ UINT SelectedCaptureInterval() {
 
 int SelectedRifeScale() {
     const LRESULT selection = g_quality ? SendMessageW(g_quality, CB_GETCURSEL, 0, 0) : 0;
-    return selection == 2 ? 2 : (selection == 1 ? 3 : 4);
+    return selection == 3 ? 0 : (selection == 2 ? 2 : (selection == 1 ? 3 : 4));
 }
 
 void ApplyRifeScaleSetting() {
@@ -305,8 +305,9 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT message, WPARAM wParam, LPARAM lPara
         SendMessageW(g_quality, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(L"Ultra Performance  |  1/4 linear resolution"));
         SendMessageW(g_quality, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(L"Balanced  |  1/3 linear resolution"));
         SendMessageW(g_quality, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(L"Quality  |  1/2 linear resolution"));
+        SendMessageW(g_quality, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(L"Auto  |  adapt quality to measured processing time"));
         SendMessageW(g_quality, CB_SETCURSEL, 0, 0);
-        make(L"STATIC", L"Lower resolution is faster; higher resolution preserves more detail.", SS_LEFT,
+        make(L"STATIC", L"Auto adjusts RIFE resolution using measured end-to-end processing time.", SS_LEFT,
              24, 516, 432, 28, 0);
         make(L"STATIC", L"CAPTURE POLLING", SS_LEFT, 24, 548, 420, 18, 0);
         g_captureRate = make(L"COMBOBOX", L"", CBS_DROPDOWNLIST | WS_VSCROLL,
