@@ -342,14 +342,15 @@ bool FrameInterpolationEngine::RunRife(const CaptureFrame& a,const CaptureFrame&
             b.bgra.size()<static_cast<size_t>(width)*height*4)
             throw std::runtime_error("Input frame dimensions or pixel buffers are invalid.");
 
-        // Performance mode defaults to quarter linear resolution (1/16 pixels).
-        // Set FRAMEFORGE_RIFE_SCALE=2 for half-resolution / better detail, or 4
-        // for the lower-latency default. The scale is sampled once per inference.
+        // The UI can change this between inferences without restarting the engine:
+        // 4 = maximum performance (1/16 pixels), 3 = balanced (1/9 pixels),
+        // 2 = quality (1/4 pixels). Values are clamped to supported profiles.
         int scale = 4;
         wchar_t scaleValue[16]{};
         const DWORD scaleLength = GetEnvironmentVariableW(
             L"FRAMEFORGE_RIFE_SCALE", scaleValue, ARRAYSIZE(scaleValue));
-        if (scaleLength == 1 && scaleValue[0] == L'2') scale = 2;
+        if (scaleLength == 1 && scaleValue[0] >= L'2' && scaleValue[0] <= L'4')
+            scale = scaleValue[0] - L'0';
         const int inferenceW=(width+scale-1)/scale;
         const int inferenceH=(height+scale-1)/scale;
         const int paddedW=(inferenceW+63)&~63;
