@@ -7,10 +7,12 @@ on:
       - main
       - development/**
       - ai/**
+      - experimental/dxgi-present-prototype
   pull_request:
     branches:
       - main
       - development/**
+      - experimental/oot-rife-half-resolution
 
 jobs:
   build:

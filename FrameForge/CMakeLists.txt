@@ -22,6 +22,36 @@ target_compile_features(FrameForge PRIVATE cxx_std_20)
 target_compile_definitions(FrameForge PRIVATE UNICODE _UNICODE WIN32_LEAN_AND_MEAN NOMINMAX WINVER=0x0A00 _WIN32_WINNT=0x0A00)
 target_link_libraries(FrameForge PRIVATE user32 gdi32 dwmapi d3d11 dxgi xinput9_1_0)
 
+# Separate opt-in in-process DXGI Present/RIFE prototype. This DLL is not
+# linked into the main application and is inert until its exported install
+# function is explicitly called inside the selected target process.
+option(FRAMEFORGE_BUILD_PRESENT_HOOK "Build the experimental DXGI Present hook DLL" ON)
+if(FRAMEFORGE_BUILD_PRESENT_HOOK)
+    add_library(FrameForgePresentHook SHARED
+        src/PresentHook/PresentHook.cpp
+        src/PresentHook/FrameForgePresentHook.h
+    )
+    target_compile_features(FrameForgePresentHook PRIVATE cxx_std_20)
+    target_compile_definitions(FrameForgePresentHook PRIVATE
+        FRAMEFORGE_PRESENT_HOOK_EXPORTS UNICODE _UNICODE WIN32_LEAN_AND_MEAN NOMINMAX
+        WINVER=0x0A00 _WIN32_WINNT=0x0A00
+    )
+    target_link_libraries(FrameForgePresentHook PRIVATE d3d11 dxgi user32)
+
+    set_target_properties(FrameForgePresentHook PROPERTIES
+        OUTPUT_NAME "FrameForgePresentHook"
+        RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/PresentHook"
+        LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/PresentHook"
+    )
+    add_executable(FrameForgeHookLoader src/PresentHook/HookLoader.cpp)
+    target_compile_features(FrameForgeHookLoader PRIVATE cxx_std_20)
+    target_compile_definitions(FrameForgeHookLoader PRIVATE UNICODE _UNICODE WIN32_LEAN_AND_MEAN NOMINMAX)
+    target_link_libraries(FrameForgeHookLoader PRIVATE user32 psapi)
+    set_target_properties(FrameForgeHookLoader PROPERTIES
+        RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/PresentHook"
+    )
+endif()
+
 # Optional native ONNX Runtime CUDA integration. Setup-AI.ps1 downloads the
 # official GPU package; builds without it remain capture-only and say so clearly.
 set(FRAMEFORGE_ORT_ROOT "$ENV{ORT_ROOT}" CACHE PATH "ONNX Runtime GPU package root")
@@ -69,6 +99,25 @@ else()
     message(WARNING "ONNX Runtime GPU package not found. FrameForge will build in capture-only mode. Run Setup-AI.ps1 and reconfigure.")
 endif()
 
+# The hook target is declared above, but ONNX Runtime is discovered below it.
+# Attach the same RIFE implementation only after the SDK paths are known.
+if(TARGET FrameForgePresentHook)
+    # Always compile the engine wrapper so telemetry-only builds also link cleanly.
+    target_sources(FrameForgePresentHook PRIVATE src/FrameInterpolation.cpp src/Capture.h src/FrameInterpolation.h)
+    target_include_directories(FrameForgePresentHook PRIVATE src)
+endif()
+
+if(TARGET FrameForgePresentHook AND ORT_INCLUDE_DIR AND ORT_LIBRARY)
+    target_include_directories(FrameForgePresentHook PRIVATE "${ORT_INCLUDE_DIR}" "${ORT_INCLUDE_DIR}/onnxruntime")
+    target_link_libraries(FrameForgePresentHook PRIVATE "${ORT_LIBRARY}")
+    target_compile_definitions(FrameForgePresentHook PRIVATE FRAMEFORGE_WITH_ONNXRUNTIME=1)
+    if(ORT_RUNTIME_DLLS)
+        add_custom_command(TARGET FrameForgePresentHook POST_BUILD
+            COMMAND ${CMAKE_COMMAND} -E copy_if_different
+                ${ORT_RUNTIME_DLLS} $<TARGET_FILE_DIR:FrameForgePresentHook>)
+    endif()
+endif()
+
 # Place the separately downloaded RIFE model beside the executable when present.
 set(FRAMEFORGE_RIFE_MODEL "${CMAKE_CURRENT_SOURCE_DIR}/models/rife49.onnx")
 if(EXISTS "${FRAMEFORGE_RIFE_MODEL}")
@@ -78,4 +127,13 @@ if(EXISTS "${FRAMEFORGE_RIFE_MODEL}")
             "${FRAMEFORGE_RIFE_MODEL}" "$<TARGET_FILE_DIR:FrameForge>/models/rife49.onnx"
         COMMAND ${CMAKE_COMMAND} -E copy_if_different
             "${CMAKE_CURRENT_SOURCE_DIR}/models/RIFE-LICENSE.txt" "$<TARGET_FILE_DIR:FrameForge>/models/RIFE-LICENSE.txt")
+endif()
+
+if(TARGET FrameForgePresentHook AND ORT_INCLUDE_DIR AND ORT_LIBRARY AND EXISTS "${FRAMEFORGE_RIFE_MODEL}")
+    add_custom_command(TARGET FrameForgePresentHook POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E make_directory "$<TARGET_FILE_DIR:FrameForgePresentHook>/models"
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different
+            "${FRAMEFORGE_RIFE_MODEL}" "$<TARGET_FILE_DIR:FrameForgePresentHook>/models/rife49.onnx"
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different
+            "${CMAKE_CURRENT_SOURCE_DIR}/models/RIFE-LICENSE.txt" "$<TARGET_FILE_DIR:FrameForgePresentHook>/models/RIFE-LICENSE.txt")
 endif()

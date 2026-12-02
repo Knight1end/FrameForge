@@ -2,6 +2,7 @@
 #include "Capture.h"
 #include <atomic>
 #include <condition_variable>
+#include <chrono>
 #include <cstdint>
 #include <mutex>
 #include <memory>
@@ -23,6 +24,7 @@ public:
     void Stop();
     void Submit(const CaptureFrame& frame);
     bool GetLatestFrame(CaptureFrame& frame, float& inferenceMs);
+    bool WaitForLatestFrame(CaptureFrame& frame, float& inferenceMs, std::chrono::milliseconds timeout);
     bool IsReady() const { return ready_.load(); }
     std::wstring GetStatus();
 

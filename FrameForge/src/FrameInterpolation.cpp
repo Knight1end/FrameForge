@@ -260,7 +260,9 @@ void FrameInterpolationEngine::Submit(const CaptureFrame& frame) {
         // Latest-frame-wins queue: drop stale work rather than accumulating latency.
         pending_=frame;
     }
-    cv_.notify_one();
+    // Both the inference worker and presentation thread wait on this condition
+    // variable; notify_all prevents waking only the consumer while the worker sleeps.
+    cv_.notify_all();
 }
 
 bool FrameInterpolationEngine::GetLatestFrame(CaptureFrame& frame,float& inferenceMs) {
@@ -269,6 +271,21 @@ bool FrameInterpolationEngine::GetLatestFrame(CaptureFrame& frame,float& inferen
     frame=latestOutput_;
     inferenceMs=latestInferenceMs_;
     lastReadSequence_=latestOutput_.sequence;
+    return true;
+}
+
+bool FrameInterpolationEngine::WaitForLatestFrame(CaptureFrame& frame,float& inferenceMs,
+                                                    std::chrono::milliseconds timeout) {
+    std::unique_lock lock(mutex_);
+    const bool ready = cv_.wait_for(lock, timeout, [&] {
+        return !running_ || (!latestOutput_.bgra.empty() &&
+            latestOutput_.sequence != lastReadSequence_);
+    });
+    if (!ready || latestOutput_.bgra.empty() ||
+        latestOutput_.sequence == lastReadSequence_) return false;
+    frame = latestOutput_;
+    inferenceMs = latestInferenceMs_;
+    lastReadSequence_ = latestOutput_.sequence;
     return true;
 }
 
@@ -296,9 +313,11 @@ void FrameInterpolationEngine::Worker() {
             if(RunRife(previous_,current,generated,ms,error)) {
                 std::lock_guard lock(mutex_);
                 generated.sequence=++nextOutputSequence_;
+                generated.captureTimestampNs=current.captureTimestampNs;
                 latestOutput_=std::move(generated);
                 latestInferenceMs_=ms;
                 status_=L"RIFE interpolation active (CUDA, half resolution).";
+                cv_.notify_all();
             } else if(!error.empty()) {
                 std::lock_guard lock(mutex_); status_=error;
             }

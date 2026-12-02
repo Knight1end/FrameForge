@@ -1,0 +1,74 @@
+# FrameForge DXGI Present + RIFE insertion prototype
+
+**Experimental / offline single-player only / D3D11 legacy swapchains only.**
+
+This branch adds an in-process DXGI hook DLL and a bounded RIFE frame-insertion path. It is intentionally separate from the main preview application and the CUDA-fix branch.
+
+## Current implementation
+
+- Hooks the classic DXGI 1.0 `IDXGISwapChain::Present` vtable slot.
+- Filters to the explicitly selected top-level window.
+- Measures the game's own Present calls (not Windows Desktop Duplication updates).
+- Captures the D3D11 BGRA8 backbuffer through a staging texture and submits consecutive frames to the existing half-resolution RIFE 4.9 ONNX engine.
+- Waits a bounded time for the midpoint belonging to the current second source frame.
+- When that exact midpoint is ready, temporarily writes it to the backbuffer and calls the original Present, restores the game's current frame, then calls the original Present again. This preserves display order: previous source frame, RIFE midpoint, current source frame.
+- Late midpoints are discarded instead of being shown out of order.
+- Logs game Present rate, number of inserted RIFE frames, and last inference duration to `%TEMP%\\FrameForge-Present-<PID>.log`.
+- Does not patch game logic or input handling, but the bounded wait and CPU readback can stall the render thread and reduce responsiveness.
+
+## Compatibility gate
+
+Frame insertion is enabled only when all of these are true:
+- The selected swapchain is D3D11 and windowed (not exclusive fullscreen).
+- `DXGI_SWAP_EFFECT_DISCARD` is used.
+- The backbuffer is `DXGI_FORMAT_B8G8R8A8_UNORM`, single-sampled.
+- Dimensions are no larger than 2560x1440.
+- The original Present uses sync interval 0 or 1 and has no special flags.
+
+Flip-model swapchains (`FLIP_DISCARD` / `FLIP_SEQUENTIAL`), D3D12, Vulkan, OpenGL, `Present1`, HDR formats, multisampling, and other paths remain telemetry-only / normal presentation. They are not modified by the RIFE insertion path.
+
+## Build
+
+Configure and build the normal FrameForge project. With the ONNX Runtime GPU SDK and RIFE model installed, CMake also produces:
+- `FrameForgePresentHook.dll`
+- `FrameForgeHookLoader.exe`
+
+The hook target links the same `FrameInterpolation.cpp` engine and copies ONNX Runtime DLLs plus `models\\rife49.onnx` beside the DLL.
+
+## Install / remove
+
+From the build output directory, replace PID and DLL path:
+
+```cmd
+FrameForgeHookLoader.exe install 1234 "C:\\full\\path\\FrameForgePresentHook.dll"
+```
+
+The loader lists visible windows for that process and requires typing `OFFLINE`. It refuses several common anti-cheat process-name patterns. Do not use it with anti-cheat-protected or multiplayer games.
+
+To remove the hook while the target is still running:
+
+```cmd
+FrameForgeHookLoader.exe uninstall 1234 "C:\\full\\path\\FrameForgePresentHook.dll"
+```
+
+The once-per-second log is written to:
+
+```text
+%TEMP%\\FrameForge-Present-1234.log
+```
+
+## Tuning
+
+The render thread waits up to 40 ms by default for the matching RIFE midpoint. Set `FRAMEFORGE_RIFE_WAIT_MS` in the target process environment to a value from 0 to 250 to change that limit. A longer wait can make insertion more likely but can also reduce game responsiveness and frame rate. Results that arrive after the matching source frame are dropped.
+
+The DLL expects `models\\rife49.onnx` beside itself. Alternatively set `FRAMEFORGE_RIFE_MODEL` to the full model path. CUDA 13.x and cuDNN 9.x must be available to the target process.
+
+## Known limitations and test status
+
+- This is a first experimental insertion path, not a production frame-generation implementation.
+- Backbuffer readback and upload currently use CPU memory and may be expensive. It can stall the game's render thread.
+- RIFE inference must finish within the bounded wait to be inserted. The current CPU packing / readback path may not meet 60-FPS frame budgets on every system.
+- The legacy DISCARD path is the only insertion path enabled. The actual target application's swap effect must be checked in the log/debugger; many modern applications use flip-model swapchains and will not receive inserted frames.
+- Resize/device-loss handling, Present1, D3D12, Vulkan, HDR, and GPU-resident ONNX I/O binding are not implemented.
+- No Windows build or runtime test has been performed yet. Do not assume it compiles or works until built and tested locally.
+- The `fix/cuda-cudnn-preload` branch remains unchanged.

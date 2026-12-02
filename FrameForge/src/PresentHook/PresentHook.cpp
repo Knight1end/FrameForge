@@ -1,0 +1,517 @@
+#define FRAMEFORGE_PRESENT_HOOK_EXPORTS
+#include "FrameForgePresentHook.h"
+
+#include "../Capture.h"
+#include "../FrameInterpolation.h"
+
+#include <d3d11.h>
+#include <algorithm>
+#include <cwchar>
+#include <dxgi.h>
+#include <atomic>
+#include <chrono>
+#include <cstdint>
+#include <cstring>
+#include <filesystem>
+#include <mutex>
+#include <new>
+#include <string>
+#include <vector>
+#include <windows.h>
+
+#pragma comment(lib, "d3d11.lib")
+#pragma comment(lib, "dxgi.lib")
+
+namespace {
+using PresentFn = HRESULT(STDMETHODCALLTYPE*)(IDXGISwapChain*, UINT, UINT);
+
+HMODULE g_module = nullptr;
+PresentFn g_originalPresent = nullptr;
+void** g_presentSlot = nullptr;
+HWND g_targetWindow = nullptr;
+std::atomic<bool> g_installed{false};
+std::atomic<std::uint64_t> g_presentCount{0};
+std::atomic<std::uint64_t> g_insertedCount{0};
+std::atomic<float> g_lastInferenceMs{0.0f};
+std::chrono::steady_clock::time_point g_windowStart{};
+std::mutex g_presentMutex;
+ID3D11Texture2D* g_staging = nullptr;
+UINT g_stagingWidth = 0;
+UINT g_stagingHeight = 0;
+DXGI_FORMAT g_stagingFormat = DXGI_FORMAT_UNKNOWN;
+FrameInterpolationEngine* g_rife = nullptr;
+bool g_rifeStarted = false;
+bool g_haveRifePair = false;
+bool g_loggedUnsupported = false;
+int g_lastFrameWidth = 0;
+int g_lastFrameHeight = 0;
+std::uint64_t g_captureSequence = 0;
+
+void WriteLog(const std::wstring& message) {
+    const std::wstring line = L"FrameForge: " + message + L"\r\n";
+    OutputDebugStringW(line.c_str());
+
+    wchar_t tempPath[MAX_PATH]{};
+    const DWORD length = GetTempPathW(MAX_PATH, tempPath);
+    if (!length || length >= MAX_PATH) return;
+    wchar_t filePath[MAX_PATH]{};
+    swprintf_s(filePath, L"%sFrameForge-Present-%lu.log", tempPath, GetCurrentProcessId());
+    HANDLE file = CreateFileW(filePath, FILE_APPEND_DATA, FILE_SHARE_READ | FILE_SHARE_WRITE,
+        nullptr, OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (file == INVALID_HANDLE_VALUE) return;
+    DWORD written = 0;
+    WriteFile(file, line.data(), static_cast<DWORD>(line.size() * sizeof(wchar_t)), &written, nullptr);
+    CloseHandle(file);
+}
+
+void WritePresentRate(std::uint64_t count, double seconds) {
+    wchar_t tempPath[MAX_PATH]{};
+    const DWORD length = GetTempPathW(MAX_PATH, tempPath);
+    if (!length || length >= MAX_PATH) return;
+
+    wchar_t filePath[MAX_PATH]{};
+    swprintf_s(filePath, L"%sFrameForge-Present-%lu.log", tempPath, GetCurrentProcessId());
+
+    HANDLE file = CreateFileW(filePath, FILE_APPEND_DATA, FILE_SHARE_READ | FILE_SHARE_WRITE,
+        nullptr, OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (file == INVALID_HANDLE_VALUE) return;
+
+    wchar_t line[320]{};
+    const double fps = seconds > 0.0 ? static_cast<double>(count) / seconds : 0.0;
+    const auto inserted = g_insertedCount.exchange(0, std::memory_order_relaxed);
+    const float inferenceMs = g_lastInferenceMs.load(std::memory_order_relaxed);
+    const int chars = swprintf_s(line, L"Game Presents: %llu | rate: %.2f/s | RIFE inserted: %llu | last inference: %.1f ms\r\n",
+        static_cast<unsigned long long>(count), fps,
+        static_cast<unsigned long long>(inserted), inferenceMs);
+    if (chars > 0) {
+        DWORD written = 0;
+        WriteFile(file, line, static_cast<DWORD>(chars * sizeof(wchar_t)), &written, nullptr);
+    }
+    CloseHandle(file);
+}
+
+std::filesystem::path GetModuleDirectory() {
+    wchar_t path[MAX_PATH]{};
+    const DWORD length = GetModuleFileNameW(g_module, path, ARRAYSIZE(path));
+    if (!length || length >= ARRAYSIZE(path)) return {};
+    return std::filesystem::path(path).parent_path();
+}
+
+std::wstring ResolveModelPath() {
+    wchar_t configured[MAX_PATH * 4]{};
+    const DWORD length = GetEnvironmentVariableW(L"FRAMEFORGE_RIFE_MODEL", configured, ARRAYSIZE(configured));
+    if (length && length < ARRAYSIZE(configured) && std::filesystem::exists(configured))
+        return configured;
+
+    const auto candidate = GetModuleDirectory() / L"models" / L"rife49.onnx";
+    if (std::filesystem::exists(candidate)) return candidate.wstring();
+    return {};
+}
+
+bool EnsureStagingTexture(ID3D11Device* device, const D3D11_TEXTURE2D_DESC& sourceDesc) {
+    if (g_staging && g_stagingWidth == sourceDesc.Width &&
+        g_stagingHeight == sourceDesc.Height && g_stagingFormat == sourceDesc.Format)
+        return true;
+
+    if (g_staging) { g_staging->Release(); g_staging = nullptr; }
+    D3D11_TEXTURE2D_DESC stagingDesc = sourceDesc;
+    stagingDesc.Usage = D3D11_USAGE_STAGING;
+    stagingDesc.BindFlags = 0;
+    stagingDesc.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
+    stagingDesc.MiscFlags = 0;
+    stagingDesc.MipLevels = 1;
+    stagingDesc.ArraySize = 1;
+    stagingDesc.SampleDesc.Count = 1;
+    stagingDesc.SampleDesc.Quality = 0;
+
+    if (FAILED(device->CreateTexture2D(&stagingDesc, nullptr, &g_staging))) return false;
+    g_stagingWidth = sourceDesc.Width;
+    g_stagingHeight = sourceDesc.Height;
+    g_stagingFormat = sourceDesc.Format;
+    return true;
+}
+
+bool ReadBackBuffer(IDXGISwapChain* swapChain, ID3D11Device* device,
+                    ID3D11DeviceContext* context, CaptureFrame& frame) {
+    ID3D11Texture2D* backBuffer = nullptr;
+    if (FAILED(swapChain->GetBuffer(0, __uuidof(ID3D11Texture2D),
+        reinterpret_cast<void**>(&backBuffer))) || !backBuffer)
+        return false;
+
+    D3D11_TEXTURE2D_DESC desc{};
+    backBuffer->GetDesc(&desc);
+    if (desc.Format != DXGI_FORMAT_B8G8R8A8_UNORM ||
+        desc.SampleDesc.Count != 1 || desc.Width == 0 || desc.Height == 0 ||
+        desc.Width > 2560 || desc.Height > 1440) {
+        backBuffer->Release();
+        return false;
+    }
+
+    if (!EnsureStagingTexture(device, desc)) {
+        backBuffer->Release();
+        return false;
+    }
+
+    context->CopyResource(g_staging, backBuffer);
+    D3D11_MAPPED_SUBRESOURCE mapped{};
+    const HRESULT mapResult = context->Map(g_staging, 0, D3D11_MAP_READ, 0, &mapped);
+    backBuffer->Release();
+    if (FAILED(mapResult)) return false;
+
+    frame.width = static_cast<int>(desc.Width);
+    frame.height = static_cast<int>(desc.Height);
+    frame.sequence = ++g_captureSequence;
+    frame.captureTimestampNs = static_cast<std::uint64_t>(
+        std::chrono::duration_cast<std::chrono::nanoseconds>(
+            std::chrono::steady_clock::now().time_since_epoch()).count());
+    frame.bgra.resize(static_cast<size_t>(desc.Width) * desc.Height * 4);
+    const size_t rowBytes = static_cast<size_t>(desc.Width) * 4;
+    for (UINT y = 0; y < desc.Height; ++y) {
+        const auto* source = static_cast<const std::uint8_t*>(mapped.pData) +
+            static_cast<size_t>(y) * mapped.RowPitch;
+        auto* destination = frame.bgra.data() + static_cast<size_t>(y) * rowBytes;
+        memcpy(destination, source, rowBytes);
+    }
+    context->Unmap(g_staging, 0);
+    return true;
+}
+
+bool WriteFrameToBackBuffer(IDXGISwapChain* swapChain, ID3D11DeviceContext* context,
+                            const CaptureFrame& frame) {
+    ID3D11Texture2D* backBuffer = nullptr;
+    if (FAILED(swapChain->GetBuffer(0, __uuidof(ID3D11Texture2D),
+        reinterpret_cast<void**>(&backBuffer))) || !backBuffer)
+        return false;
+
+    D3D11_TEXTURE2D_DESC desc{};
+    backBuffer->GetDesc(&desc);
+    const bool compatible = desc.Format == DXGI_FORMAT_B8G8R8A8_UNORM &&
+        desc.SampleDesc.Count == 1 && desc.Width == static_cast<UINT>(frame.width) &&
+        desc.Height == static_cast<UINT>(frame.height) &&
+        frame.bgra.size() >= static_cast<size_t>(frame.width) * frame.height * 4;
+    if (compatible) {
+        context->UpdateSubresource(backBuffer, 0, nullptr, frame.bgra.data(),
+            static_cast<UINT>(frame.width * 4), 0);
+    }
+    backBuffer->Release();
+    return compatible;
+}
+
+bool TryInsertRifeFrame(IDXGISwapChain* swapChain, const DXGI_SWAP_CHAIN_DESC& swapDesc,
+                        ID3D11DeviceContext* context,
+                        const CaptureFrame& currentFrame, UINT syncInterval, UINT flags,
+                        HRESULT& handledResult) {
+    handledResult = S_OK;
+#ifndef FRAMEFORGE_WITH_ONNXRUNTIME
+    (void)swapChain; (void)swapDesc; (void)context;
+    (void)currentFrame; (void)syncInterval; (void)flags;
+    return false;
+#else
+    if (!g_rifeStarted || !g_rife->IsReady()) return false;
+    // First insertion milestone is deliberately limited to classic D3D11 DISCARD
+    // swapchains. Flip-model buffer rotation needs a separate tested path.
+    if (!swapDesc.Windowed || swapDesc.SwapEffect != DXGI_SWAP_EFFECT_DISCARD ||
+        swapDesc.BufferDesc.Format != DXGI_FORMAT_B8G8R8A8_UNORM ||
+        swapDesc.SampleDesc.Count != 1 || syncInterval > 1 || flags != 0)
+        return false;
+
+    // Wait only a bounded time on the render thread. A midpoint is inserted
+    // before the exact second source frame it belongs to; stale midpoints are
+    // discarded rather than displayed out of order on a later game frame.
+    DWORD waitMs = 40;
+    wchar_t waitValue[32]{};
+    const DWORD waitLength = GetEnvironmentVariableW(L"FRAMEFORGE_RIFE_WAIT_MS", waitValue, ARRAYSIZE(waitValue));
+    if (waitLength && waitLength < ARRAYSIZE(waitValue)) {
+        const unsigned long configured = wcstoul(waitValue, nullptr, 10);
+        waitMs = static_cast<DWORD>((std::min)(configured, 250UL));
+    }
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(waitMs);
+    CaptureFrame generated;
+    float inferenceMs = 0.0f;
+    bool matchingOutput = false;
+    while (std::chrono::steady_clock::now() < deadline) {
+        const auto remaining = std::chrono::duration_cast<std::chrono::milliseconds>(
+            deadline - std::chrono::steady_clock::now());
+        if (!g_rife->WaitForLatestFrame(generated, inferenceMs, remaining)) break;
+        if (generated.captureTimestampNs == currentFrame.captureTimestampNs) {
+            matchingOutput = true;
+            break;
+        }
+        // A late result for an earlier pair is consumed and dropped. Continue
+        // waiting briefly for the current pair, if the worker has reached it.
+    }
+    if (!matchingOutput || generated.width != currentFrame.width ||
+        generated.height != currentFrame.height) return false;
+
+    if (!WriteFrameToBackBuffer(swapChain, context, generated)) return false;
+
+    // Present the synthesized midpoint without waiting for vblank, then restore
+    // the game's current frame into the same DISCARD backbuffer and present it
+    // with the game's original sync interval. Game logic is not patched, but the
+    // bounded wait and CPU readback can stall the render thread.
+    const HRESULT generatedHr = g_originalPresent(swapChain, 0, 0);
+    if (FAILED(generatedHr)) {
+        WriteFrameToBackBuffer(swapChain, context, currentFrame);
+        return false;
+    }
+
+    if (!WriteFrameToBackBuffer(swapChain, context, currentFrame)) {
+        WriteLog(L"RIFE midpoint was presented, but restoring the original frame failed; disabling insertion.");
+        g_rife->Stop();
+        g_rifeStarted = false;
+        handledResult = generatedHr;
+        return true;
+    }
+    const HRESULT originalHr = g_originalPresent(swapChain, syncInterval, flags);
+    g_insertedCount.fetch_add(1, std::memory_order_relaxed);
+    g_lastInferenceMs.store(inferenceMs, std::memory_order_relaxed);
+    if (FAILED(originalHr)) WriteLog(L"Original Present failed after RIFE midpoint insertion.");
+    handledResult = originalHr;
+    // The generated Present has already happened. Do not retry from HookPresent,
+    // which would otherwise submit the current game frame a second time.
+    return true;
+#endif
+}
+
+HRESULT STDMETHODCALLTYPE HookPresent(IDXGISwapChain* swapChain, UINT syncInterval, UINT flags) {
+    if (!g_originalPresent) return DXGI_ERROR_INVALID_CALL;
+    if (!g_installed.load(std::memory_order_relaxed) || (flags & DXGI_PRESENT_TEST))
+        return g_originalPresent(swapChain, syncInterval, flags);
+
+    std::lock_guard<std::mutex> lock(g_presentMutex);
+    DXGI_SWAP_CHAIN_DESC swapDesc{};
+    if (SUCCEEDED(swapChain->GetDesc(&swapDesc)) && swapDesc.OutputWindow == g_targetWindow) {
+        g_presentCount.fetch_add(1, std::memory_order_relaxed);
+        const auto now = std::chrono::steady_clock::now();
+        const double seconds = std::chrono::duration<double>(now - g_windowStart).count();
+        if (seconds >= 1.0) {
+            const auto count = g_presentCount.exchange(0, std::memory_order_relaxed);
+            WritePresentRate(count, seconds);
+            g_windowStart = now;
+        }
+
+        // Only read back frames for the currently supported legacy D3D11 path.
+        // Flip-model swapchains remain telemetry-only until buffer rotation is validated.
+        if (!swapDesc.Windowed || swapDesc.SwapEffect != DXGI_SWAP_EFFECT_DISCARD ||
+            swapDesc.BufferDesc.Format != DXGI_FORMAT_B8G8R8A8_UNORM ||
+            swapDesc.SampleDesc.Count != 1) {
+            g_haveRifePair = false;
+            if (!g_loggedUnsupported) {
+                WriteLog(L"RIFE insertion skipped: target swapchain is not a supported windowed D3D11 DISCARD/BGRA8/single-sample swapchain.");
+                g_loggedUnsupported = true;
+            }
+            return g_originalPresent(swapChain, syncInterval, flags);
+        }
+#ifndef FRAMEFORGE_WITH_ONNXRUNTIME
+        return g_originalPresent(swapChain, syncInterval, flags);
+#else
+        if (!g_rifeStarted || !g_rife) return g_originalPresent(swapChain, syncInterval, flags);
+#endif
+
+        ID3D11Device* device = nullptr;
+        if (SUCCEEDED(swapChain->GetDevice(__uuidof(ID3D11Device),
+            reinterpret_cast<void**>(&device))) && device) {
+            ID3D11DeviceContext* context = nullptr;
+            device->GetImmediateContext(&context);
+            if (context) {
+                CaptureFrame currentFrame;
+                if (ReadBackBuffer(swapChain, device, context, currentFrame)) {
+                    bool inserted = false;
+                    HRESULT insertionResult = S_OK;
+#ifdef FRAMEFORGE_WITH_ONNXRUNTIME
+                    if (g_rifeStarted) {
+                        if (currentFrame.width != g_lastFrameWidth ||
+                            currentFrame.height != g_lastFrameHeight) {
+                            g_haveRifePair = false;
+                            g_lastFrameWidth = currentFrame.width;
+                            g_lastFrameHeight = currentFrame.height;
+                        }
+                        g_rife->Submit(currentFrame);
+                        if (g_haveRifePair) {
+                            inserted = TryInsertRifeFrame(swapChain, swapDesc,
+                            context, currentFrame, syncInterval, flags, insertionResult);
+                        }
+                        g_haveRifePair = true;
+                    }
+#endif
+                    context->Release();
+                    device->Release();
+                    if (inserted) return insertionResult;
+                    return g_originalPresent(swapChain, syncInterval, flags);
+                } else {
+                    // Break the pair after a failed readback so we never synthesize
+                    // across an uncaptured source frame.
+                    g_haveRifePair = false;
+                }
+                context->Release();
+            }
+            device->Release();
+        }
+    }
+    return g_originalPresent(swapChain, syncInterval, flags);
+}
+
+LRESULT CALLBACK DummyWindowProc(HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam) {
+    return DefWindowProcW(hwnd, message, wParam, lParam);
+}
+
+bool FindPresentSlot(void*** slot) {
+    const wchar_t className[] = L"FrameForgePresentHookDummyWindow";
+    WNDCLASSEXW wc{};
+    wc.cbSize = sizeof(wc);
+    wc.lpfnWndProc = DummyWindowProc;
+    wc.hInstance = g_module;
+    wc.lpszClassName = className;
+    RegisterClassExW(&wc);
+
+    HWND window = CreateWindowExW(0, className, L"", WS_OVERLAPPED,
+        0, 0, 16, 16, nullptr, nullptr, g_module, nullptr);
+    if (!window) {
+        UnregisterClassW(className, g_module);
+        return false;
+    }
+
+    DXGI_SWAP_CHAIN_DESC desc{};
+    desc.BufferDesc.Width = 16;
+    desc.BufferDesc.Height = 16;
+    desc.BufferDesc.Format = DXGI_FORMAT_B8G8R8A8_UNORM;
+    desc.SampleDesc.Count = 1;
+    desc.BufferUsage = DXGI_USAGE_RENDER_TARGET_OUTPUT;
+    desc.BufferCount = 2;
+    desc.OutputWindow = window;
+    desc.Windowed = TRUE;
+    desc.SwapEffect = DXGI_SWAP_EFFECT_DISCARD;
+
+    D3D_FEATURE_LEVEL featureLevel{};
+    const D3D_FEATURE_LEVEL levels[] = {D3D_FEATURE_LEVEL_11_0, D3D_FEATURE_LEVEL_10_0};
+    ID3D11Device* device = nullptr;
+    ID3D11DeviceContext* context = nullptr;
+    IDXGISwapChain* swapChain = nullptr;
+    const HRESULT hr = D3D11CreateDeviceAndSwapChain(nullptr, D3D_DRIVER_TYPE_HARDWARE,
+        nullptr, D3D11_CREATE_DEVICE_BGRA_SUPPORT, levels, ARRAYSIZE(levels),
+        D3D11_SDK_VERSION, &desc, &swapChain, &device, &featureLevel, &context);
+
+    bool ok = false;
+    if (SUCCEEDED(hr) && swapChain) {
+        auto** vtable = *reinterpret_cast<void***>(swapChain);
+        *slot = &vtable[8];
+        ok = true;
+    }
+    if (swapChain) swapChain->Release();
+    if (context) context->Release();
+    if (device) device->Release();
+    DestroyWindow(window);
+    UnregisterClassW(className, g_module);
+    return ok;
+}
+}
+
+BOOL WINAPI FrameForgeInstallPresentHook(HWND targetWindow) {
+    if (!IsWindow(targetWindow)) return FALSE;
+    if (g_installed.load()) return g_targetWindow == targetWindow;
+
+    {
+        const auto model = ResolveModelPath();
+        if (!model.empty()) {
+#ifdef FRAMEFORGE_WITH_ONNXRUNTIME
+            g_rife = new (std::nothrow) FrameInterpolationEngine();
+            std::wstring error;
+            g_rifeStarted = g_rife && g_rife->Start(model, true, error);
+            if (g_rifeStarted) WriteLog(L"RIFE engine started in target process; midpoint insertion is gated to D3D11 DISCARD swapchains.");
+            else {
+                WriteLog(L"RIFE unavailable: " + error);
+                delete g_rife;
+                g_rife = nullptr;
+            }
+#else
+            WriteLog(L"RIFE unavailable: hook DLL was built without ONNX Runtime.");
+#endif
+        } else {
+            WriteLog(L"RIFE model not found beside the hook DLL. Set FRAMEFORGE_RIFE_MODEL to the full model path.");
+        }
+    }
+
+    void** slot = nullptr;
+    if (!FindPresentSlot(&slot) || !slot) {
+        if (g_rife) { g_rife->Stop(); delete g_rife; g_rife = nullptr; }
+        g_rifeStarted = false;
+        return FALSE;
+    }
+
+    DWORD oldProtect = 0;
+    if (!VirtualProtect(slot, sizeof(void*), PAGE_EXECUTE_READWRITE, &oldProtect)) {
+        if (g_rife) { g_rife->Stop(); delete g_rife; g_rife = nullptr; }
+        g_rifeStarted = false;
+        return FALSE;
+    }
+
+    g_presentSlot = slot;
+    g_originalPresent = reinterpret_cast<PresentFn>(
+        InterlockedExchangePointer(reinterpret_cast<void* volatile*>(slot),
+            reinterpret_cast<void*>(&HookPresent)));
+
+    DWORD ignored = 0;
+    VirtualProtect(slot, sizeof(void*), oldProtect, &ignored);
+    if (!g_originalPresent) {
+        g_presentSlot = nullptr;
+        if (g_rife) { g_rife->Stop(); delete g_rife; g_rife = nullptr; }
+        g_rifeStarted = false;
+        return FALSE;
+    }
+
+    g_targetWindow = targetWindow;
+    g_presentCount.store(0);
+    g_windowStart = std::chrono::steady_clock::now();
+    g_installed.store(true);
+    WriteLog(L"DXGI Present hook installed. RIFE insertion is experimental and D3D11 DISCARD-only.");
+    return TRUE;
+}
+
+void WINAPI FrameForgeUninstallPresentHook() {
+    if (!g_installed.exchange(false)) return;
+    std::lock_guard<std::mutex> lock(g_presentMutex);
+
+    bool restored = false;
+    if (g_presentSlot && g_originalPresent) {
+        DWORD oldProtect = 0;
+        if (VirtualProtect(g_presentSlot, sizeof(void*), PAGE_EXECUTE_READWRITE, &oldProtect)) {
+            auto* slot = reinterpret_cast<void* volatile*>(g_presentSlot);
+            const bool stillOurs = (*slot == reinterpret_cast<void*>(&HookPresent));
+            if (stillOurs) {
+                InterlockedExchangePointer(slot, reinterpret_cast<void*>(g_originalPresent));
+            }
+            DWORD ignored = 0;
+            const bool protectionRestored = VirtualProtect(g_presentSlot, sizeof(void*), oldProtect, &ignored) != FALSE;
+            restored = stillOurs && protectionRestored;
+        }
+    } else {
+        restored = true;
+    }
+
+    if (g_rife) { g_rife->Stop(); delete g_rife; g_rife = nullptr; }
+    g_rifeStarted = false;
+    g_haveRifePair = false;
+    g_loggedUnsupported = false;
+    g_lastFrameWidth = g_lastFrameHeight = 0;
+    if (g_staging) { g_staging->Release(); g_staging = nullptr; }
+
+    if (!restored) {
+        // Leave the original function pointer alive. The hook is now pass-through
+        // because g_installed is false, so a failed vtable restore cannot break Present.
+        WriteLog(L"Could not restore the DXGI vtable page protection; hook left in safe pass-through mode.");
+        return;
+    }
+
+    g_presentSlot = nullptr;
+    g_originalPresent = nullptr;
+    g_targetWindow = nullptr;
+    WriteLog(L"DXGI Present hook removed.");
+}
+
+BOOL WINAPI DllMain(HINSTANCE instance, DWORD reason, LPVOID) {
+    if (reason == DLL_PROCESS_ATTACH) {
+        g_module = instance;
+        DisableThreadLibraryCalls(instance);
+    }
+    return TRUE;
+}
