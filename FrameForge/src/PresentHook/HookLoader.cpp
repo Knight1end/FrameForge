@@ -2,6 +2,9 @@
 #include <tlhelp32.h>
 #include <psapi.h>
 #include <algorithm>
+#include <cstdint>
+#include <cwchar>
+#include <cwctype>
 #include <iostream>
 #include <string>
 #include <vector>
@@ -10,18 +13,6 @@
 
 namespace {
 struct WindowChoice { HWND hwnd{}; std::wstring title; };
-BOOL CALLBACK EnumTargetWindows(HWND hwnd, LPARAM parameter) {
-    auto* choices = reinterpret_cast<std::vector<WindowChoice>*>(parameter);
-    DWORD processId = 0;
-    GetWindowThreadProcessId(hwnd, &processId);
-    if (processId != GetCurrentProcessId() && IsWindowVisible(hwnd)) {
-        wchar_t title[512]{};
-        GetWindowTextW(hwnd, title, ARRAYSIZE(title));
-        if (title[0]) choices->push_back({hwnd, title});
-    }
-    return TRUE;
-}
-
 std::wstring GetProcessName(HANDLE process) {
     wchar_t path[MAX_PATH]{};
     if (!GetModuleFileNameExW(process, nullptr, path, ARRAYSIZE(path))) return L"unknown";
@@ -37,12 +28,12 @@ bool IsBlockedProcess(const std::wstring& name) {
     return false;
 }
 
-DWORD FindRemoteModule(DWORD pid, const std::wstring& moduleName) {
+std::uintptr_t FindRemoteModule(DWORD pid, const std::wstring& moduleName) {
     HANDLE snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPMODULE | TH32CS_SNAPMODULE32, pid);
     if (snapshot == INVALID_HANDLE_VALUE) return 0;
     MODULEENTRY32W entry{};
     entry.dwSize = sizeof(entry);
-    DWORD_PTR base = 0;
+    std::uintptr_t base = 0;
     if (Module32FirstW(snapshot, &entry)) {
         do {
             if (_wcsicmp(entry.szModule, moduleName.c_str()) == 0) {
@@ -52,12 +43,12 @@ DWORD FindRemoteModule(DWORD pid, const std::wstring& moduleName) {
         } while (Module32NextW(snapshot, &entry));
     }
     CloseHandle(snapshot);
-    return static_cast<DWORD>(base);
+    return base;
 }
 }
 
 int wmain(int argc, wchar_t** argv) {
-    if (argc != 3 || (_wcsicmp(argv[1], L"install") != 0 && _wcsicmp(argv[1], L"uninstall") != 0)) {
+    if (argc != 4 || (_wcsicmp(argv[1], L"install") != 0 && _wcsicmp(argv[1], L"uninstall") != 0)) {
         std::wcerr << L"Usage:\n  FrameForgeHookLoader install <PID> <full-path-to-DLL>\n  FrameForgeHookLoader uninstall <PID> <full-path-to-DLL>\n";
         return 2;
     }
@@ -92,9 +83,6 @@ int wmain(int argc, wchar_t** argv) {
     }
 
     std::vector<WindowChoice> windows;
-    EnumWindows(EnumTargetWindows, reinterpret_cast<LPARAM>(&windows));
-    // EnumWindows above runs in this process; enumerate target HWNDs with a PID filter.
-    windows.clear();
     struct EnumContext { DWORD pid; std::vector<WindowChoice>* choices; } context{pid, &windows};
     EnumWindows([](HWND hwnd, LPARAM parameter) -> BOOL {
         auto* ctx = reinterpret_cast<EnumContext*>(parameter);
@@ -164,7 +152,7 @@ int wmain(int argc, wchar_t** argv) {
         VirtualFreeEx(process, remotePath, 0, MEM_RELEASE);
 
         // Wait briefly for the target loader to publish its module list.
-        DWORD remoteBase = 0;
+        std::uintptr_t remoteBase = 0;
         for (int attempt = 0; attempt < 20 && !remoteBase; ++attempt) {
             Sleep(50);
             remoteBase = FindRemoteModule(pid, dllName);
@@ -202,7 +190,7 @@ int wmain(int argc, wchar_t** argv) {
         std::wcout << L"Present telemetry hook installed. Log: %TEMP%\\FrameForge-Present-"
             << pid << L".log\n";
     } else {
-        const DWORD remoteBase = FindRemoteModule(pid, dllName);
+        const std::uintptr_t remoteBase = FindRemoteModule(pid, dllName);
         HMODULE localModule = LoadLibraryW(dllPath.c_str());
         FARPROC localUninstall = localModule ? GetProcAddress(localModule, "FrameForgeUninstallPresentHook") : nullptr;
         if (!remoteBase || !localUninstall) {
