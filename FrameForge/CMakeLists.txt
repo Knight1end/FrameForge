@@ -37,6 +37,27 @@ if(FRAMEFORGE_BUILD_PRESENT_HOOK)
         WINVER=0x0A00 _WIN32_WINNT=0x0A00
     )
     target_link_libraries(FrameForgePresentHook PRIVATE d3d11 dxgi user32)
+
+    # Reuse the same verified RIFE 4.9 ONNX engine inside the target process.
+    # The hook remains buildable in telemetry-only mode when the AI SDK is absent.
+    if(ORT_INCLUDE_DIR AND ORT_LIBRARY)
+        target_sources(FrameForgePresentHook PRIVATE src/FrameInterpolation.cpp src/Capture.h src/FrameInterpolation.h)
+        target_include_directories(FrameForgePresentHook PRIVATE "${ORT_INCLUDE_DIR}" "${ORT_INCLUDE_DIR}/onnxruntime" src)
+        target_link_libraries(FrameForgePresentHook PRIVATE "${ORT_LIBRARY}")
+        target_compile_definitions(FrameForgePresentHook PRIVATE FRAMEFORGE_WITH_ONNXRUNTIME=1)
+        if(ORT_RUNTIME_DLLS)
+            add_custom_command(TARGET FrameForgePresentHook POST_BUILD
+                COMMAND ${CMAKE_COMMAND} -E copy_if_different
+                    ${ORT_RUNTIME_DLLS} $<TARGET_FILE_DIR:FrameForgePresentHook>)
+        endif()
+        if(EXISTS "${FRAMEFORGE_RIFE_MODEL}")
+            add_custom_command(TARGET FrameForgePresentHook POST_BUILD
+                COMMAND ${CMAKE_COMMAND} -E make_directory "$<TARGET_FILE_DIR:FrameForgePresentHook>/models"
+                COMMAND ${CMAKE_COMMAND} -E copy_if_different
+                    "${FRAMEFORGE_RIFE_MODEL}" "$<TARGET_FILE_DIR:FrameForgePresentHook>/models/rife49.onnx")
+        endif()
+    endif()
+
     set_target_properties(FrameForgePresentHook PROPERTIES
         OUTPUT_NAME "FrameForgePresentHook"
         RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/PresentHook"
