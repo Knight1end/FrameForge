@@ -120,7 +120,7 @@ int wmain(int argc, wchar_t** argv) {
 
     std::wcout << L"Target: " << processName << L" — " << windows.front().title << L"\n";
     if (install) {
-        std::wcout << L"This loads an experimental DXGI telemetry DLL into the selected process.\n"
+        std::wcout << L"This loads the experimental DXGI Present/RIFE test DLL into the selected process.\n"
             << L"Continue only for an offline single-player application with no anti-cheat active.\n"
             << L"Type OFFLINE to confirm: ";
         std::wstring confirmation;
