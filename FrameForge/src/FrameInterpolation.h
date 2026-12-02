@@ -13,6 +13,14 @@
 #include <onnxruntime_cxx_api.h>
 #endif
 
+struct FrameInterpolationMetrics {
+    float preprocessMs = 0.0f;
+    float ortRunMs = 0.0f;
+    float reconstructMs = 0.0f;
+    float totalMs = 0.0f;
+    std::uint64_t droppedPendingFrames = 0;
+};
+
 class FrameInterpolationEngine {
 public:
     FrameInterpolationEngine() = default;
@@ -27,12 +35,14 @@ public:
     bool WaitForLatestFrame(CaptureFrame& frame, float& inferenceMs, std::chrono::milliseconds timeout);
     bool IsReady() const { return ready_.load(); }
     std::wstring GetStatus();
+    FrameInterpolationMetrics GetMetrics();
 
 private:
     void Worker();
 #ifdef FRAMEFORGE_WITH_ONNXRUNTIME
     bool RunRife(const CaptureFrame& first, const CaptureFrame& second,
-                 CaptureFrame& output, float& elapsedMs, std::wstring& error);
+                 CaptureFrame& output, float& elapsedMs,
+                 FrameInterpolationMetrics& metrics, std::wstring& error);
     std::unique_ptr<Ort::Session> session_;
     std::unique_ptr<Ort::Env> env_;
     // Reused by the single inference worker to avoid allocating large NCHW tensors every frame.
@@ -50,5 +60,7 @@ private:
     std::uint64_t nextOutputSequence_ = 0;
     std::uint64_t lastReadSequence_ = 0;
     float latestInferenceMs_ = 0.0f;
+    FrameInterpolationMetrics latestMetrics_{};
+    std::uint64_t droppedPendingFrames_ = 0;
     std::wstring status_;
 };
