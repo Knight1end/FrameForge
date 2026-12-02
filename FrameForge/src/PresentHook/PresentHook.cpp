@@ -476,11 +476,13 @@ void WINAPI FrameForgeUninstallPresentHook() {
         DWORD oldProtect = 0;
         if (VirtualProtect(g_presentSlot, sizeof(void*), PAGE_EXECUTE_READWRITE, &oldProtect)) {
             auto* slot = reinterpret_cast<void* volatile*>(g_presentSlot);
-            if (*slot == reinterpret_cast<void*>(&HookPresent)) {
+            const bool stillOurs = (*slot == reinterpret_cast<void*>(&HookPresent));
+            if (stillOurs) {
                 InterlockedExchangePointer(slot, reinterpret_cast<void*>(g_originalPresent));
             }
             DWORD ignored = 0;
-            restored = VirtualProtect(g_presentSlot, sizeof(void*), oldProtect, &ignored) != FALSE;
+            const bool protectionRestored = VirtualProtect(g_presentSlot, sizeof(void*), oldProtect, &ignored) != FALSE;
+            restored = stillOurs && protectionRestored;
         }
     } else {
         restored = true;
