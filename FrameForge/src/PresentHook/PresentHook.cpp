@@ -5,6 +5,8 @@
 #include "../FrameInterpolation.h"
 
 #include <d3d11.h>
+#include <algorithm>
+#include <cwchar>
 #include <dxgi.h>
 #include <atomic>
 #include <chrono>
@@ -28,6 +30,8 @@ void** g_presentSlot = nullptr;
 HWND g_targetWindow = nullptr;
 std::atomic<bool> g_installed{false};
 std::atomic<std::uint64_t> g_presentCount{0};
+std::atomic<std::uint64_t> g_insertedCount{0};
+std::atomic<float> g_lastInferenceMs{0.0f};
 std::chrono::steady_clock::time_point g_windowStart{};
 std::mutex g_presentMutex;
 ID3D11Texture2D* g_staging = nullptr;
@@ -57,10 +61,13 @@ void WritePresentRate(std::uint64_t count, double seconds) {
         nullptr, OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
     if (file == INVALID_HANDLE_VALUE) return;
 
-    wchar_t line[256]{};
+    wchar_t line[320]{};
     const double fps = seconds > 0.0 ? static_cast<double>(count) / seconds : 0.0;
-    const int chars = swprintf_s(line, L"Present calls: %llu | window: %.3f s | rate: %.2f Present/s\r\n",
-        static_cast<unsigned long long>(count), seconds, fps);
+    const auto inserted = g_insertedCount.exchange(0, std::memory_order_relaxed);
+    const float inferenceMs = g_lastInferenceMs.load(std::memory_order_relaxed);
+    const int chars = swprintf_s(line, L"Game Presents: %llu | rate: %.2f/s | RIFE inserted: %llu | last inference: %.1f ms\r\n",
+        static_cast<unsigned long long>(count), fps,
+        static_cast<unsigned long long>(inserted), inferenceMs);
     if (chars > 0) {
         DWORD written = 0;
         WriteFile(file, line, static_cast<DWORD>(chars * sizeof(wchar_t)), &written, nullptr);
@@ -218,7 +225,6 @@ bool TryInsertRifeFrame(IDXGISwapChain* swapChain, const DXGI_SWAP_CHAIN_DESC& s
     }
     if (!matchingOutput || generated.width != currentFrame.width ||
         generated.height != currentFrame.height) return false;
-    (void)inferenceMs;
 
     if (!WriteFrameToBackBuffer(swapChain, context, generated)) return false;
 
@@ -239,6 +245,8 @@ bool TryInsertRifeFrame(IDXGISwapChain* swapChain, const DXGI_SWAP_CHAIN_DESC& s
         return true;
     }
     const HRESULT originalHr = g_originalPresent(swapChain, syncInterval, flags);
+    g_insertedCount.fetch_add(1, std::memory_order_relaxed);
+    g_lastInferenceMs.store(inferenceMs, std::memory_order_relaxed);
     if (FAILED(originalHr)) WriteLog(L"Original Present failed after RIFE midpoint insertion.");
     // The generated Present has already happened. Do not retry from HookPresent,
     // which would otherwise submit the current game frame a second time.
