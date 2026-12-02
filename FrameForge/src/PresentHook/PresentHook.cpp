@@ -387,9 +387,7 @@ bool RunAsyncPresentationScheduler(IDXGISwapChain* swapChain,
             g_asyncGeneratedFrames.pop_front();
             continue;
         }
-        if (first == g_asyncSourceFrames.end() || second == g_asyncSourceFrames.end()) {
-            // If the source pair has already fallen out of the bounded queue,
-            // this result can no longer be inserted without reordering.
+        if (second == g_asyncSourceFrames.end()) {
             if (!g_asyncSourceFrames.empty() &&
                 midpoint.sourceSecondSequence < g_asyncSourceFrames.front().sequence) {
                 g_asyncGeneratedFrames.pop_front();
@@ -397,9 +395,20 @@ bool RunAsyncPresentationScheduler(IDXGISwapChain* swapChain,
             }
             break;
         }
+        if (first == g_asyncSourceFrames.end() &&
+            midpoint.sourceFirstSequence != g_asyncLastDisplayedSource) {
+            // The first source frame may have been released by the latency
+            // fallback. Only accept this midpoint if that exact first source
+            // was already displayed; otherwise its temporal position is lost.
+            if (midpoint.sourceFirstSequence < g_asyncLastDisplayedSource) {
+                g_asyncGeneratedFrames.pop_front();
+                continue;
+            }
+            break;
+        }
 
         if (midpoint.sourceFirstSequence > g_asyncLastDisplayedSource) {
-            if (!presentFrame(*first, false)) break;
+            if (first == g_asyncSourceFrames.end() || !presentFrame(*first, false)) break;
             g_asyncLastDisplayedSource = midpoint.sourceFirstSequence;
         }
         if (!presentFrame(midpoint, true)) break;
