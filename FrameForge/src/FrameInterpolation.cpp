@@ -342,35 +342,47 @@ bool FrameInterpolationEngine::RunRife(const CaptureFrame& a,const CaptureFrame&
             b.bgra.size()<static_cast<size_t>(width)*height*4)
             throw std::runtime_error("Input frame dimensions or pixel buffers are invalid.");
 
-        const int inferenceW=(width+1)/2;
-        const int inferenceH=(height+1)/2;
+        // Performance mode defaults to quarter linear resolution (1/16 pixels).
+        // Set FRAMEFORGE_RIFE_SCALE=2 for half-resolution / better detail, or 4
+        // for the lower-latency default. The scale is sampled once per inference.
+        int scale = 4;
+        wchar_t scaleValue[16]{};
+        const DWORD scaleLength = GetEnvironmentVariableW(
+            L"FRAMEFORGE_RIFE_SCALE", scaleValue, ARRAYSIZE(scaleValue));
+        if (scaleLength == 1 && scaleValue[0] == L'2') scale = 2;
+        const int inferenceW=(width+scale-1)/scale;
+        const int inferenceH=(height+scale-1)/scale;
         const int paddedW=(inferenceW+63)&~63;
         const int paddedH=(inferenceH+63)&~63;
         const size_t plane=static_cast<size_t>(paddedW)*paddedH;
-        std::vector<float> input0(plane*3),input1(plane*3);
+        input0Scratch_.resize(plane*3);
+        input1Scratch_.resize(plane*3);
+        auto& input0=input0Scratch_;
+        auto& input1=input1Scratch_;
 
-        // A 2x2 box filter reduces aliasing while downsampling the captured
-        // BGRA frames into the model's planar RGB float input.
-        auto packHalf=[&](const CaptureFrame& src,std::vector<float>& dst) {
+        // Area-average each source footprint. This reduces aliasing while
+        // keeping the larger downsample modes inexpensive and deterministic.
+        const float sampleWeight=1.0f/static_cast<float>(scale*scale);
+        auto packScaled=[&](const CaptureFrame& src,std::vector<float>& dst) {
             for(int y=0;y<paddedH;++y) {
                 const int iy=(std::min)(y,inferenceH-1);
                 for(int x=0;x<paddedW;++x) {
                     const int ix=(std::min)(x,inferenceW-1);
                     float r=0.0f,g=0.0f,bl=0.0f;
-                    for(int oy=0;oy<2;++oy) for(int ox=0;ox<2;++ox) {
-                        const int sx=(std::min)(ix*2+ox,width-1);
-                        const int sy=(std::min)(iy*2+oy,height-1);
+                    for(int oy=0;oy<scale;++oy) for(int ox=0;ox<scale;++ox) {
+                        const int sx=(std::min)(ix*scale+ox,width-1);
+                        const int sy=(std::min)(iy*scale+oy,height-1);
                         const auto* px=src.bgra.data()+(static_cast<size_t>(sy)*width+sx)*4;
                         r+=px[2]; g+=px[1]; bl+=px[0];
                     }
                     const size_t i=static_cast<size_t>(y)*paddedW+x;
-                    dst[i]=(r*0.25f)/255.0f;
-                    dst[plane+i]=(g*0.25f)/255.0f;
-                    dst[plane*2+i]=(bl*0.25f)/255.0f;
+                    dst[i]=(r*sampleWeight)/255.0f;
+                    dst[plane+i]=(g*sampleWeight)/255.0f;
+                    dst[plane*2+i]=(bl*sampleWeight)/255.0f;
                 }
             }
         };
-        packHalf(a,input0); packHalf(b,input1);
+        packScaled(a,input0); packScaled(b,input1);
 
         const std::array<int64_t,4> imageShape{1,3,paddedH,paddedW};
         const std::array<int64_t,1> timeShape{1};
